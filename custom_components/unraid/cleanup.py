@@ -241,6 +241,7 @@ def _build_storage_dynamic_unique_ids(
                 f"{pfx}disk_{disk.id}_usage",
                 f"{pfx}disk_health_{disk.id}",
                 f"{pfx}disk_spin_{disk.id}",
+                f"{pfx}disk_spin_status_{disk.id}",
                 f"{pfx}disk_{disk.id}_clear_statistics",
             }
         )

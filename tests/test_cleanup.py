@@ -335,6 +335,7 @@ class TestBuildExpectedDynamicUniqueIds:
         assert f"{_UUID}_disk_sdb_usage" in result
         assert f"{_UUID}_disk_health_sdb" in result
         assert f"{_UUID}_disk_spin_sdb" in result
+        assert f"{_UUID}_disk_spin_status_sdb" in result
         assert f"{_UUID}_disk_sdb_clear_statistics" in result
 
     def test_parity_disk_ids(self) -> None:

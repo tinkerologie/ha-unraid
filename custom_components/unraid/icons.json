@@ -228,6 +228,9 @@
       "disk_health": {
         "default": "mdi:harddisk"
       },
+      "disk_spin_status": {
+        "default": "mdi:harddisk"
+      },
       "parity_status": {
         "default": "mdi:shield-check"
       },
