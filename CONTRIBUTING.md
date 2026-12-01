@@ -29,28 +29,19 @@ All contributors and AI agents must follow these steps.
   - Enhancement Request (`02-enhancement-request.yml`)
 - GitHub accepts issues from the issue forms. Maintainers close pull requests that have no issue.
 
-### 2. CodeRabbit AI Plan Generation
-- CodeRabbit can make a plan when GitHub adds the `bug` or `enhancement` label. To start it manually, add the comment `@coderabbitai plan` to the issue.
-- CodeRabbit examines the code and posts a Coding Plan. The plan includes these items.
-  - Codebase research and affected components
-  - Architectural design choices
-  - Phased task breakdowns
-  - Machine-readable agent prompts and verifiable acceptance criteria
-- Contributors must review, refine, and confirm the plan before writing code. Do not start implementation without an approved plan.
-
-### 3. Create a Dedicated Branch
+### 2. Create a Dedicated Branch
 - Create a feature or bugfix branch off `main`:
   - Features: `git checkout -b feat/<issue-number>-<short-description>`
   - Fixes: `git checkout -b fix/<issue-number>-<short-description>`
   - Documentation: `git checkout -b docs/<issue-number>-<short-description>`
 - Do not commit directly to the default branch (`main`).
 
-### 4. Implementation and Local Validation
+### 3. Implementation and Local Validation
 - Implement changes following project conventions and the approved plan.
 - Update `CHANGELOG.md` under `## [Unreleased]` describing what changed and why.
 - Run all required local validation checks (tests with coverage, linters, type checkers, and formatters). Correct all errors and warnings.
 
-### 5. Follow the Pull Request Template
+### 4. Follow the Pull Request Template
 - Open a Pull Request using `.github/PULL_REQUEST_TEMPLATE.md`.
 - Complete all sections in the template:
   - Summary of changes
@@ -58,18 +49,17 @@ All contributors and AI agents must follow these steps.
   - Verification steps and pasted terminal output
   - Mandatory Pre-Submission Governance checklist. Select each box after you complete its check.
 
-### 6. Open PR as DRAFT First
+### 5. Open PR as DRAFT First
 - Open all pull requests in Draft mode (`gh pr create --draft` or choose "Create draft pull request" in GitHub).
 - Draft PRs allow CI workflows to run in isolation without triggering premature reviewer notifications or consuming unnecessary review capacity.
 - Wait for all CI checks to pass on the draft. Make sure the change works locally.
 
-### 7. Mark Ready for Review
+### 6. Mark Ready for Review
 - Only after all local and draft CI checks have succeeded, convert the pull request to "Ready for Review".
 - The project can return a PR to draft or close it. This can occur if checks fail or the PR has missing template fields or verification.
 
-### 8. Automated Quality Gates and Merge Criteria
+### 7. Automated Quality Gates and Merge Criteria
 A pull request must pass all automated checks before merge.
-- CodeRabbit AI Review. Address all review comments and suggestions.
 - GitHub Copilot Code Review: Must pass with no blocking feedback.
 - Codecov Coverage Reports: Must pass with zero errors, zero warnings, and no coverage regressions below the repository target.
 - Branch Ruleset Checks: All required status checks defined in the default branch ruleset must pass.
@@ -169,7 +159,6 @@ These rules apply to each contributor, including AI coding agents. The full org-
 1. **Issue first.** Open an issue with the bug or enhancement template before you open a pull
    request. Use `[Bug]:` or `[Enhancement]:`, followed by a space and the title.
    The labeler adds `bug` or `enhancement` when it can identify the issue type.
-   CodeRabbit then adds a Coding Plan to the issue. Follow that plan.
    The labeler skips issues with `question`, `duplicate`, `invalid`, `wontfix`, or `no-type`.
    It does not add a type label again if a maintainer removed it.
 2. **Link the issue.** In **Related Issues**, use `Closes #<number>`, `Fixes #<number>`, or
