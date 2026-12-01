@@ -407,6 +407,9 @@
       "disk_health": {
         "name": "Disk {name} health"
       },
+      "disk_spin_status": {
+        "name": "Disk {name} spin status"
+      },
       "parity_status": {
         "name": "Parity status"
       },

@@ -2432,3 +2432,108 @@ async def test_setup_creates_disk_health_deduplicated(hass):
     ]
     assert len(health_sensors) == 1
     assert health_sensors[0].unique_id == "test-uuid-123_disk_health_disk_shared"
+
+
+@pytest.mark.parametrize(
+    ("spinning", "expected"), [(True, True), (False, False), (None, None)]
+)
+def test_disk_spin_status_is_on(mock_storage_coordinator, spinning, expected):
+    """Test spin status reflects the disk's isSpinning value."""
+    from custom_components.unraid.binary_sensor import DiskSpinStatusBinarySensor
+
+    disk = make_disk(isSpinning=spinning)
+    mock_storage_coordinator.data = make_storage_data(
+        array_state="STARTED", disks=[disk]
+    )
+    sensor = DiskSpinStatusBinarySensor(
+        coordinator=mock_storage_coordinator,
+        server_uuid="test-uuid",
+        server_name="tower",
+        disk=disk,
+    )
+    assert sensor._attr_unique_id == "test-uuid_disk_spin_status_disk:1"
+    assert sensor._attr_translation_key == "disk_spin_status"
+    assert sensor._attr_translation_placeholders == {"name": "Disk 1"}
+    assert sensor.is_on is expected
+
+
+def test_disk_spin_status_no_data_or_missing_disk(mock_storage_coordinator, mock_disk):
+    """Test is_on is None without data or when the disk is gone."""
+    from custom_components.unraid.binary_sensor import DiskSpinStatusBinarySensor
+
+    sensor = DiskSpinStatusBinarySensor(
+        coordinator=mock_storage_coordinator,
+        server_uuid="test-uuid",
+        server_name="tower",
+        disk=mock_disk,
+    )
+    mock_storage_coordinator.data = None
+    assert sensor.is_on is None
+
+    mock_storage_coordinator.data = make_storage_data(
+        array_state="STARTED", disks=[make_disk(id="disk:2", name="Disk 2")]
+    )
+    assert sensor.is_on is None
+
+
+async def test_setup_creates_disk_spin_status_including_new_disks(hass):
+    """Test spin sensors are created at setup and for disks added later."""
+    from custom_components.unraid.binary_sensor import (
+        DiskSpinStatusBinarySensor,
+        async_setup_entry,
+    )
+
+    storage_coordinator = MagicMock()
+    storage_coordinator.data = make_storage_data(
+        array_state="STARTED",
+        disks=[make_disk(rotational=True)],
+        caches=[
+            make_disk(id="ssd", name="ssd", rotational=False),
+            make_disk(id="unknown", name="unknown", rotational=None),
+        ],
+        boot=make_disk(id="flash", name="flash"),
+    )
+    system_coordinator = MagicMock()
+    system_coordinator.data = None
+    infra_coordinator = MagicMock()
+    infra_coordinator.data = None
+
+    mock_entry = MagicMock()
+    mock_entry.data = {"host": "192.168.1.100"}
+    mock_entry.runtime_data.server_info = {"uuid": "test-uuid-123"}
+    mock_entry.runtime_data.storage_coordinator = storage_coordinator
+    mock_entry.runtime_data.system_coordinator = system_coordinator
+    mock_entry.runtime_data.infra_coordinator = infra_coordinator
+
+    added_entities: list = []
+    await async_setup_entry(hass, mock_entry, added_entities.extend)
+
+    def spin_ids() -> list[str]:
+        return [
+            e.unique_id
+            for e in added_entities
+            if isinstance(e, DiskSpinStatusBinarySensor)
+        ]
+
+    assert spin_ids() == ["test-uuid-123_disk_spin_status_disk:1"]
+
+    # A disk appearing on a later coordinator refresh gets a sensor too.
+    storage_coordinator.data = make_storage_data(
+        array_state="STARTED",
+        disks=[
+            make_disk(rotational=True),
+            make_disk(id="disk:2", name="Disk 2", rotational=True),
+        ],
+        caches=[make_disk(id="ssd", name="ssd", rotational=False)],
+        boot=make_disk(id="flash", name="flash"),
+    )
+    listeners = [
+        call.args[0] for call in storage_coordinator.async_add_listener.call_args_list
+    ]
+    for listener in listeners:
+        listener()
+
+    assert spin_ids() == [
+        "test-uuid-123_disk_spin_status_disk:1",
+        "test-uuid-123_disk_spin_status_disk:2",
+    ]

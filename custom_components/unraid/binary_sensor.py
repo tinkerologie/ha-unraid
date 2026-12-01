@@ -185,6 +185,46 @@ class DiskHealthBinarySensor(UnraidBinarySensorEntity[UnraidStorageCoordinator])
         return attrs
 
 
+class DiskSpinStatusBinarySensor(UnraidBinarySensorEntity[UnraidStorageCoordinator]):
+    """Read-only disk spin status: ON = spinning, OFF = standby."""
+
+    _attr_translation_key = "disk_spin_status"
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        coordinator: UnraidStorageCoordinator,
+        server_uuid: str,
+        server_name: str,
+        disk: ArrayDisk,
+    ) -> None:
+        """Initialize disk spin status binary sensor."""
+        self._disk_id = disk.id
+        self._disk_name = disk.name or disk.id
+        super().__init__(
+            coordinator=coordinator,
+            server_uuid=server_uuid,
+            server_name=server_name,
+            resource_id=f"disk_spin_status_{disk.id}",
+            name=f"Disk {self._disk_name} Spin Status",
+        )
+        self._attr_translation_placeholders = {"name": self._disk_name}
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return True if the disk is spinning."""
+        data: UnraidStorageData | None = self.coordinator.data
+        if data is None:
+            return None
+        for disk in deduplicate_disks(
+            data.disks, data.parities, data.caches, data.boot
+        ):
+            if disk.id == self._disk_id:
+                return disk.isSpinning
+        return None
+
+
 class ParityStatusBinarySensor(UnraidBinarySensorEntity[UnraidStorageCoordinator]):
     """
     Parity check status binary sensor.
@@ -1259,6 +1299,35 @@ async def async_setup_entry(
                     storage_coordinator, server_uuid, server_name, disk
                 )
             )
+
+    # Disk spin status binary sensors, including disks added after setup
+    entry.async_on_unload(
+        async_add_dynamic_resource_entities(
+            coordinator=storage_coordinator,
+            async_add_entities=async_add_entities,
+            get_resources=lambda: (
+                # Only rotational disks spin down: SSDs, NVMe drives and the
+                # boot flash drive are always active.
+                [
+                    disk
+                    for disk in deduplicate_disks(
+                        storage_coordinator.data.disks,
+                        storage_coordinator.data.parities,
+                        storage_coordinator.data.caches,
+                    )
+                    if disk.rotational is True
+                ]
+                if storage_coordinator.data
+                else []
+            ),
+            get_key=lambda disk: disk.id,
+            create_entities=lambda disk: [
+                DiskSpinStatusBinarySensor(
+                    storage_coordinator, server_uuid, server_name, disk
+                )
+            ],
+        )
+    )
 
     # UPS binary sensors (only created when UPS devices are connected)
     system_data = system_coordinator.data

@@ -9,6 +9,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ### Added
 
+- Add a read-only **Disk spin status** binary sensor for each rotational array, parity and cache disk. It is on when the disk is spinning and off when it is in standby, so spin history can be plotted on a dashboard. Sensors for disks added later appear without a reload.
 - Add **Enable Docker container monitoring** and **Enable virtual machine monitoring** options in the integration options flow ([#448](https://github.com/tinkerologie/ha-unraid/issues/448)). When an option is off, the integration skips discovery and removes existing entities for that category. Server-level Docker summary entities, system, storage, and UPS entities remain.
 
 ### Changed
