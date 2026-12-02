@@ -21,6 +21,8 @@ The delay keeps entity settings during temporary outages.
 The integration can show old data until a query succeeds.
 
 Option-driven cleanup when **Enable Docker container monitoring**, **Enable virtual machine monitoring**, or **Enable UPS monitoring** is disabled is separate from inventory reconciliation and does not create absence evidence.
+One exception applies to UPS devices. When **Enable UPS monitoring** is disabled, the integration does not send the UPS query, and the UPS inventory is a successful empty result.
+This result does not remove entities, because setup cleanup already removed all UPS entities for the server.
 
 ## Related files
 

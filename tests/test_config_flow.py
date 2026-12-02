@@ -2509,3 +2509,42 @@ async def test_options_flow_hides_ups_fields_and_keeps_values_when_disabled(
     assert result2["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_UPS_CAPACITY_VA] == 1000
     assert entry.options[CONF_UPS_NOMINAL_POWER] == 800
+
+
+@pytest.mark.parametrize(
+    ("saved_options", "expected_ups_options"),
+    [
+        (
+            {CONF_UPS_CAPACITY_VA: 1500, CONF_UPS_NOMINAL_POWER: 900},
+            {CONF_UPS_CAPACITY_VA: 1500, CONF_UPS_NOMINAL_POWER: 900},
+        ),
+        ({}, {}),
+    ],
+)
+async def test_options_flow_keeps_ups_values_when_no_ups_detected(
+    hass: HomeAssistant,
+    mock_setup_entry: None,
+    saved_options: dict[str, int],
+    expected_ups_options: dict[str, int],
+) -> None:
+    """Saving options with no UPS detected keeps saved UPS values, adds none."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower",
+        data={CONF_HOST: "unraid.local", CONF_API_KEY: "key"},
+        options=saved_options,
+        unique_id="test-uuid",
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema_key_names = [str(k) for k in result["data_schema"].schema]
+    assert CONF_UPS_CAPACITY_VA not in schema_key_names
+    assert CONF_UPS_NOMINAL_POWER not in schema_key_names
+
+    result2 = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_ENABLE_UPS_MONITORING: True}
+    )
+    assert result2["type"] is FlowResultType.CREATE_ENTRY
+    for key in (CONF_UPS_CAPACITY_VA, CONF_UPS_NOMINAL_POWER):
+        assert entry.options.get(key) == expected_ups_options.get(key)

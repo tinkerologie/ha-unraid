@@ -419,6 +419,9 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
 
         """
         if not self.ups_monitoring_enabled:
+            # A successful empty inventory. Setup already removed the UPS
+            # entities (async_cleanup_disabled_ups_entities), so stale-entity
+            # cleanup has nothing to remove for UPS.
             return []
 
         now = time.monotonic()

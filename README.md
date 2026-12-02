@@ -145,10 +145,10 @@ You can change integration options at any time after setup. Saving changes reloa
 >
 > Removing records discards entity customisations and can break dashboards or automations. When you enable an option again, Home Assistant recreates entities with default settings.
 >
-> If stale container or VM entities remain after an identity migration conflict, delete them manually:
+> If stale container, VM, or UPS entities remain after an identity migration conflict, delete them manually:
 >
 > 1. Go to **Settings** → **Devices & services** → **Unraid** → **Entities**.
-> 2. Filter the list by the container or VM name.
+> 2. Filter the list by the container name, the VM name, or "UPS".
 > 3. Delete each stale entity.
 >
 > Do not delete the shared server device.
