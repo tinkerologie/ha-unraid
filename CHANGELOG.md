@@ -16,7 +16,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 - Require `unraid-api>=1.16.1` to eliminate the blocking `import_module` warning when reading Unraid notifications ([unraid-api#178](https://github.com/tinkerologie/unraid-api/issues/178)).
 - Raise `UpdateFailedUnreachable` on Home Assistant 2026.12 and later when the Unraid server cannot be reached. Home Assistant logs outages once at info level instead of error level ([#457](https://github.com/tinkerologie/ha-unraid/issues/457)).
-- Query UPS devices every 15 minutes instead of every 30 seconds after 3 consecutive failures when no UPS was found. A server with no UPS daemon (for example, apcupsd is off because NUT manages the UPS) logs an error with a stack trace in the Unraid API log for each failed query. A UPS added later is found at the next retry. A UPS that was found before is still queried on each poll.
+- Reduce UPS queries to a server without a UPS daemon (for example, apcupsd is off because NUT controls the UPS). The Unraid API logs an error with a stack trace for each rejected query. After 3 consecutive rejections, the integration queries UPS devices every 15 minutes instead of every 30 seconds. Connection errors and timeouts do not count. A UPS event from the WebSocket subscription stops the wait. If the integration found a UPS since the last start, it queries UPS devices on each poll. To add entities for a new UPS, reload the integration.
 
 ## [2026.11.3] - 2026-11-17
 

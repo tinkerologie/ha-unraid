@@ -352,51 +352,19 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
 
         """
         try:
-            return await self.api_client.typed_get_ups_devices()
+            result = await self.api_client.typed_get_ups_devices()
         except UnraidAuthenticationError:
             raise
-        except (UnraidAPIError, UnraidConnectionError, UnraidTimeoutError) as err:
+        except (UnraidConnectionError, UnraidTimeoutError) as err:
+            # Transient transport failure: not counted toward the UPS backoff.
             _LOGGER.debug("UPS data not available: %s", err)
             return None
-
-    @property
-    def ups_backoff_active(self) -> bool:
-        """Return True if the UPS query is polled at the slower backoff cadence."""
-        return (
-            not self._ups_seen
-            and self._ups_consecutive_failures >= UPS_BACKOFF_FAILURE_THRESHOLD
-        )
-
-    async def _query_ups_if_due(self) -> list[UPSDevice] | None:
-        """
-        Query UPS devices, with a slower cadence for servers without a UPS.
-
-        A server with no UPS daemon fails each upsDevices query, and the Unraid
-        API logs each failure as an error with a stack trace. After
-        UPS_BACKOFF_FAILURE_THRESHOLD consecutive failures with no UPS seen yet,
-        query only every UPS_BACKOFF_INTERVAL seconds. A UPS added later is
-        still found. When a UPS was seen once, the query stays on each poll so
-        that a temporary failure does not delay recovery.
-
-        Returns:
-            Same as _query_optional_ups(). Also None when the query is skipped.
-
-        """
-        now = time.monotonic()
-        if (
-            self.ups_backoff_active
-            and self._last_ups_query is not None
-            and now - self._last_ups_query < UPS_BACKOFF_INTERVAL
-        ):
-            return None
-
-        self._last_ups_query = now
-        result = await self._query_optional_ups()
-        if result is None:
+        except UnraidAPIError as err:
+            # The server rejected the query (for example, no UPS daemon runs).
+            _LOGGER.debug("UPS data not available: %s", err)
             self._ups_consecutive_failures += 1
-            if (
+            if self._ups_consecutive_failures == UPS_BACKOFF_FAILURE_THRESHOLD and (
                 not self._ups_seen
-                and self._ups_consecutive_failures == UPS_BACKOFF_FAILURE_THRESHOLD
             ):
                 _LOGGER.debug(
                     "UPS query failed %d times for %s with no UPS seen; "
@@ -411,6 +379,44 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         if result:
             self._ups_seen = True
         return result
+
+    @property
+    def _ups_backoff_active(self) -> bool:
+        """Return True if the UPS query runs at the slower backoff cadence."""
+        return (
+            not self._ups_seen
+            and self._ups_consecutive_failures >= UPS_BACKOFF_FAILURE_THRESHOLD
+        )
+
+    def request_ups_query(self) -> None:
+        """Make the next system poll query UPS devices, also during backoff."""
+        self._last_ups_query = None
+
+    async def _query_ups_if_due(self) -> list[UPSDevice] | None:
+        """
+        Query UPS devices, with a slower cadence for servers without a UPS.
+
+        A server with no UPS daemon rejects each upsDevices query, and the
+        Unraid API logs each rejection as an error with a stack trace. After
+        UPS_BACKOFF_FAILURE_THRESHOLD consecutive rejections with no UPS seen
+        since setup, query only every UPS_BACKOFF_INTERVAL seconds, or at the
+        next poll after request_ups_query(). Connection errors and timeouts
+        do not count. When a UPS was seen, the query runs on each poll.
+
+        Returns:
+            Same as _query_optional_ups(). Also None when the query is skipped.
+
+        """
+        now = time.monotonic()
+        if (
+            self._ups_backoff_active
+            and self._last_ups_query is not None
+            and now - self._last_ups_query < UPS_BACKOFF_INTERVAL
+        ):
+            return None
+
+        self._last_ups_query = now
+        return await self._query_optional_ups()
 
     async def _query_optional_network_metrics(self) -> list[NetworkMetrics] | None:
         """
