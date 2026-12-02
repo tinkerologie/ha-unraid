@@ -322,8 +322,8 @@ class TestUpsUpdatesSubscription:
         """Each UPS event asks the coordinator to query UPS devices again."""
 
         async def mock_subscribe() -> Any:
-            yield MagicMock()
-            yield MagicMock()
+            yield {"id": "ups-1", "status": "ONLINE"}
+            yield {"id": "ups-1", "status": "ONBATT"}
 
         system_coordinator = AsyncMock()
         system_coordinator.request_ups_query = MagicMock()
@@ -339,6 +339,28 @@ class TestUpsUpdatesSubscription:
 
         # Also on a debounced event, so the next poll includes the UPS query.
         assert system_coordinator.request_ups_query.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_empty_ups_update_keeps_ups_query_backoff(self) -> None:
+        """Empty or error UPS events do not end the UPS query backoff."""
+
+        async def mock_subscribe() -> Any:
+            yield {}
+            yield None
+
+        system_coordinator = AsyncMock()
+        system_coordinator.request_ups_query = MagicMock()
+        api_client = AsyncMock()
+        api_client.subscribe_ups_updates = mock_subscribe
+
+        manager = _make_manager(
+            api_client=api_client,
+            system_coordinator=system_coordinator,
+        )
+        manager._running = True
+        await manager._handle_ups_updates()
+
+        system_coordinator.request_ups_query.assert_not_called()
 
 
 # =============================================================================
