@@ -30,6 +30,7 @@ from custom_components.unraid.config_flow import (
 from custom_components.unraid.const import (
     CONF_ENABLE_CONTAINER_UPDATES,
     CONF_ENABLE_DOCKER_MONITORING,
+    CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     CONF_IGNORE_SSL,
     CONF_UPS_CAPACITY_VA,
@@ -2435,3 +2436,76 @@ async def test_reauth_and_reconfigure_do_not_add_docker_monitoring_to_data(
     assert CONF_ENABLE_VM_MONITORING not in entry.data
     assert entry.options[CONF_ENABLE_DOCKER_MONITORING] is False
     assert entry.options[CONF_ENABLE_VM_MONITORING] is False
+
+
+async def test_options_flow_ups_monitoring_toggle_default_and_persistence(
+    hass: HomeAssistant, mock_setup_entry: None
+) -> None:
+    """The UPS monitoring toggle follows the VM toggle, defaults True, saves False."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower",
+        data={CONF_HOST: "unraid.local", CONF_API_KEY: "key"},
+        options={},
+        unique_id="test-uuid",
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema_keys = list(result["data_schema"].schema)
+    schema_key_names = [str(k) for k in schema_keys]
+    assert schema_key_names.index(CONF_ENABLE_VM_MONITORING) < (
+        schema_key_names.index(CONF_ENABLE_UPS_MONITORING)
+    )
+    ups_marker = next(k for k in schema_keys if str(k) == CONF_ENABLE_UPS_MONITORING)
+    assert ups_marker.default() is True
+
+    result2 = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_ENABLE_UPS_MONITORING: False}
+    )
+    assert result2["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_ENABLE_UPS_MONITORING] is False
+
+
+async def test_options_flow_hides_ups_fields_and_keeps_values_when_disabled(
+    hass: HomeAssistant, mock_setup_entry: None
+) -> None:
+    """UPS fields are hidden when UPS monitoring is off, and keep saved values."""
+
+    @dataclass
+    class MockSystemData:
+        ups_devices: list
+
+    @dataclass
+    class MockRuntimeData:
+        system_coordinator: MagicMock
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower",
+        data={CONF_HOST: "unraid.local", CONF_API_KEY: "key"},
+        options={
+            CONF_ENABLE_UPS_MONITORING: False,
+            CONF_UPS_CAPACITY_VA: 1000,
+            CONF_UPS_NOMINAL_POWER: 800,
+        },
+        unique_id="test-uuid",
+    )
+    entry.add_to_hass(hass)
+    mock_coordinator = MagicMock()
+    mock_coordinator.data = MockSystemData(
+        ups_devices=[UPSDevice(id="ups:1", name="APC")]
+    )
+    entry.runtime_data = MockRuntimeData(system_coordinator=mock_coordinator)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema_key_names = [str(k) for k in result["data_schema"].schema]
+    assert CONF_UPS_CAPACITY_VA not in schema_key_names
+    assert CONF_UPS_NOMINAL_POWER not in schema_key_names
+
+    result2 = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_ENABLE_UPS_MONITORING: False}
+    )
+    assert result2["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_UPS_CAPACITY_VA] == 1000
+    assert entry.options[CONF_UPS_NOMINAL_POWER] == 800

@@ -648,6 +648,31 @@ def async_cleanup_disabled_vm_entities(
     )
 
 
+def is_ups_resource_id(resource_id: str, platform: str | None = None) -> bool:
+    """Recognize resource IDs used by UPS entities (``ups_<id>_<kind>``)."""
+    del platform  # UPS resource IDs are the same on each platform.
+    return resource_id.startswith("ups_")
+
+
+def async_cleanup_disabled_ups_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    server_uuid: str | None,
+    *,
+    raw_uuid: str | None = None,
+) -> int:
+    """Remove all UPS entity records when UPS monitoring is off."""
+    return _async_cleanup_disabled_resource_entities(
+        hass,
+        entry,
+        server_uuid,
+        raw_uuid=raw_uuid,
+        resource_label="UPS",
+        matches=is_ups_resource_id,
+        manual_filter_hint="UPS",
+    )
+
+
 def _async_remove_orphaned_devices(hass: HomeAssistant, entry_id: str) -> None:
     """Remove devices that have no entities remaining for *entry_id*."""
     dev_reg = dr.async_get(hass)

@@ -13,6 +13,7 @@ from custom_components.unraid.cleanup import (
     _get_dynamic_resource_category,
     _is_dynamic_resource_id,
     async_cleanup_disabled_docker_entities,
+    async_cleanup_disabled_ups_entities,
     async_cleanup_disabled_vm_entities,
     async_cleanup_stale_entities,
     build_expected_dynamic_unique_ids,
@@ -1613,3 +1614,60 @@ class TestAsyncCleanupDisabledVmEntities:
         assert async_cleanup_disabled_vm_entities(hass, entry, None) == 1
         assert ent_reg.async_get(docker_rec.entity_id) is None
         assert ent_reg.async_get(vm_rec.entity_id) is None
+
+
+class TestAsyncCleanupDisabledUpsEntities:
+    """Tests for removing UPS entity records when UPS monitoring is off."""
+
+    async def test_removes_only_ups_records_of_this_server(
+        self, hass: HomeAssistant
+    ) -> None:
+        """Remove UPS records of this entry and server, and keep the rest."""
+        from homeassistant.helpers import entity_registry as er
+        from pytest_homeassistant.common import MockConfigEntry
+
+        entry = MockConfigEntry(domain=DOMAIN, unique_id=_UUID)
+        entry.add_to_hass(hass)
+        other_entry = MockConfigEntry(domain=DOMAIN, unique_id="other-server")
+        other_entry.add_to_hass(hass)
+        ent_reg = er.async_get(hass)
+
+        ups_entries = [
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_ups_ups:1_battery", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_ups_ups:1_status", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "binary_sensor",
+                DOMAIN,
+                f"{_UUID}_ups_ups:1_connected",
+                config_entry=entry,
+            ),
+        ]
+        retained_entries = [
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_cpu_usage", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "sensor",
+                "other_integration",
+                f"{_UUID}_ups_ups:1_battery",
+                config_entry=entry,
+            ),
+            ent_reg.async_get_or_create(
+                "sensor",
+                DOMAIN,
+                "other-server_ups_ups:1_battery",
+                config_entry=other_entry,
+            ),
+        ]
+
+        assert async_cleanup_disabled_ups_entities(hass, entry, _UUID) == len(
+            ups_entries
+        )
+        for removed in ups_entries:
+            assert ent_reg.async_get(removed.entity_id) is None
+        for retained in retained_entries:
+            assert ent_reg.async_get(retained.entity_id) is not None

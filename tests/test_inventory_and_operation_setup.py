@@ -14,7 +14,11 @@ from pytest_homeassistant.common import MockConfigEntry
 from unraid_api.exceptions import UnraidConnectionError, UnraidTimeoutError
 from unraid_api.models import DockerContainer, ParityCheck, UPSDevice, Vars, VmDomain
 
-from custom_components.unraid.const import CONF_ENABLE_VM_MONITORING, DOMAIN
+from custom_components.unraid.const import (
+    CONF_ENABLE_UPS_MONITORING,
+    CONF_ENABLE_VM_MONITORING,
+    DOMAIN,
+)
 from custom_components.unraid.docker_entities import DockerEntityLifecycle
 from custom_components.unraid.vm_entities import VmEntityLifecycle, is_vm_resource_id
 from tests.conftest import create_mock_unraid_client, make_server_info, make_system_data
@@ -441,5 +445,68 @@ async def test_vm_monitoring_option_full_transition(
             registry.async_get_entity_id("switch", DOMAIN, f"{prefix}vm_switch_debian")
             is not None
         )
+
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_ups_monitoring_option_full_transition(
+    hass: HomeAssistant, mock_unraid_client: MagicMock
+) -> None:
+    """Disabling UPS monitoring stops UPS queries and removes UPS entities."""
+    mock_unraid_client.typed_get_ups_devices.return_value = [
+        UPSDevice(id="ups:1", name="APC")
+    ]
+
+    entry = _entry(hass, "test-uuid-123", "tower")
+    registry = er.async_get(hass)
+
+    with _patch_optional_startup():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        prefix = f"{entry.runtime_data.server_info['uuid']}_"
+
+        def ups_entries() -> list[er.RegistryEntry]:
+            return [
+                item
+                for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+                if item.unique_id.startswith(f"{prefix}ups_")
+            ]
+
+        assert ups_entries()
+        assert entry.runtime_data.websocket_manager._enable_ups_updates is True
+        cpu_id = registry.async_get_entity_id("sensor", DOMAIN, f"{prefix}cpu_usage")
+        assert cpu_id is not None
+
+        # Save False via options flow -> reload removes UPS entities and stops
+        # the UPS query and subscription.
+        opt_init = await hass.config_entries.options.async_init(entry.entry_id)
+        opt_done = await hass.config_entries.options.async_configure(
+            opt_init["flow_id"],
+            {CONF_ENABLE_UPS_MONITORING: False},
+        )
+        assert opt_done["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        assert ups_entries() == []
+        assert registry.async_get(cpu_id) is not None
+        assert entry.runtime_data.websocket_manager._enable_ups_updates is False
+        mock_unraid_client.typed_get_ups_devices.reset_mock()
+        await entry.runtime_data.system_coordinator.async_refresh()
+        await hass.async_block_till_done()
+        mock_unraid_client.typed_get_ups_devices.assert_not_called()
+        assert entry.runtime_data.system_coordinator.data.ups_devices == []
+
+        # Save True via options flow -> reload restores UPS entities
+        opt_init2 = await hass.config_entries.options.async_init(entry.entry_id)
+        opt_done2 = await hass.config_entries.options.async_configure(
+            opt_init2["flow_id"],
+            {CONF_ENABLE_UPS_MONITORING: True},
+        )
+        assert opt_done2["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        assert ups_entries()
+        assert entry.runtime_data.websocket_manager._enable_ups_updates is True
 
         assert await hass.config_entries.async_unload(entry.entry_id)

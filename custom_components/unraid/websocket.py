@@ -61,9 +61,13 @@ class UnraidWebSocketManager:
         system_coordinator: UnraidSystemCoordinator,
         server_name: str,
         storage_coordinator: UnraidStorageCoordinator | None = None,
+        *,
+        enable_ups_updates: bool = True,
     ) -> None:
         """Initialize the WebSocket manager."""
         self._api_client = api_client
+        # False when UPS monitoring is off: no ups_updates subscription (#469).
+        self._enable_ups_updates = enable_ups_updates
         self._system_coordinator = system_coordinator
         self._storage_coordinator = storage_coordinator
         self._server_name = server_name
@@ -92,10 +96,15 @@ class UnraidWebSocketManager:
                 self._run_subscription("container_stats", self._handle_container_stats),
                 name=f"unraid_ws_container_stats_{self._server_name}",
             ),
-            asyncio.create_task(
-                self._run_subscription("ups_updates", self._handle_ups_updates),
-                name=f"unraid_ws_ups_updates_{self._server_name}",
-            ),
+        ]
+        if self._enable_ups_updates:
+            self._tasks.append(
+                asyncio.create_task(
+                    self._run_subscription("ups_updates", self._handle_ups_updates),
+                    name=f"unraid_ws_ups_updates_{self._server_name}",
+                )
+            )
+        self._tasks += [
             asyncio.create_task(
                 self._run_subscription(
                     "notification_added",

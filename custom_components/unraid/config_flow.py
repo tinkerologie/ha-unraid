@@ -24,12 +24,14 @@ from unraid_api.exceptions import (
 from .const import (
     CONF_ENABLE_CONTAINER_UPDATES,
     CONF_ENABLE_DOCKER_MONITORING,
+    CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     CONF_IGNORE_SSL,
     CONF_UPS_CAPACITY_VA,
     CONF_UPS_NOMINAL_POWER,
     DEFAULT_ENABLE_CONTAINER_UPDATES,
     DEFAULT_ENABLE_DOCKER_MONITORING,
+    DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
     DEFAULT_PORT,
     DEFAULT_UPS_CAPACITY_VA,
@@ -141,6 +143,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             DEFAULT_ENABLE_CONTAINER_UPDATES
                         ),
                         CONF_ENABLE_VM_MONITORING: DEFAULT_ENABLE_VM_MONITORING,
+                        CONF_ENABLE_UPS_MONITORING: DEFAULT_ENABLE_UPS_MONITORING,
                         CONF_UPS_CAPACITY_VA: DEFAULT_UPS_CAPACITY_VA,
                         CONF_UPS_NOMINAL_POWER: DEFAULT_UPS_NOMINAL_POWER,
                     },
@@ -493,10 +496,16 @@ class UnraidOptionsFlowHandler(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle the init step to configure integration behaviour and UPS settings."""
-        if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
-
         options = self.config_entry.options
+
+        if user_input is not None:
+            # The UPS fields are hidden when no UPS is found or UPS monitoring
+            # is off. Keep their saved values, so that turning UPS monitoring
+            # on again restores them.
+            for key in (CONF_UPS_CAPACITY_VA, CONF_UPS_NOMINAL_POWER):
+                if key not in user_input and key in options:
+                    user_input[key] = options[key]
+            return self.async_create_entry(title="", data=user_input)
 
         # Check if UPS devices are detected
         has_ups = False
@@ -538,9 +547,15 @@ class UnraidOptionsFlowHandler(OptionsFlowWithReload):
                 ),
             )
         ] = bool
+        ups_monitoring = bool(
+            options.get(CONF_ENABLE_UPS_MONITORING, DEFAULT_ENABLE_UPS_MONITORING)
+        )
+        schema_dict[
+            vol.Optional(CONF_ENABLE_UPS_MONITORING, default=ups_monitoring)
+        ] = bool
 
-        # UPS options only shown if UPS is detected
-        if has_ups:
+        # UPS options only shown if UPS monitoring is on and a UPS is detected
+        if ups_monitoring and has_ups:
             schema_dict[
                 vol.Optional(
                     CONF_UPS_CAPACITY_VA,
