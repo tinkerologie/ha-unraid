@@ -118,6 +118,35 @@ class TestWebSocketManagerLifecycle:
         await manager.async_stop()
 
     @pytest.mark.asyncio
+    async def test_start_skips_ups_subscription_when_disabled(self) -> None:
+        """No ups_updates subscription starts when UPS monitoring is off."""
+
+        async def wait_forever() -> Any:
+            await asyncio.Event().wait()
+            yield  # pragma: no cover
+
+        api = AsyncMock()
+        api.subscribe_container_stats = wait_forever
+        api.subscribe_notification_added = wait_forever
+        api.subscribe_array_updates = wait_forever
+        api.subscribe_ups_updates = MagicMock()
+        system_coordinator = MagicMock()
+        system_coordinator.data = MagicMock()
+        manager = UnraidWebSocketManager(
+            api_client=api,
+            system_coordinator=system_coordinator,
+            server_name="TestServer",
+            enable_ups_updates=False,
+        )
+
+        await manager.async_start()
+        await asyncio.sleep(0)
+        assert len(manager._tasks) == 3
+        assert all("ups_updates" not in task.get_name() for task in manager._tasks)
+        api.subscribe_ups_updates.assert_not_called()
+        await manager.async_stop()
+
+    @pytest.mark.asyncio
     async def test_start_idempotent(self) -> None:
         """Test that calling start twice doesn't duplicate tasks."""
         manager = _make_manager()

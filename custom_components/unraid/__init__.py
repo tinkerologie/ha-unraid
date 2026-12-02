@@ -38,14 +38,17 @@ from yarl import URL
 
 from .cleanup import (
     async_cleanup_disabled_docker_entities,
+    async_cleanup_disabled_ups_entities,
     async_cleanup_disabled_vm_entities,
     async_cleanup_stale_entities,
 )
 from .const import (
     CONF_ENABLE_DOCKER_MONITORING,
+    CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     CONF_IGNORE_SSL,
     DEFAULT_ENABLE_DOCKER_MONITORING,
+    DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
     DEFAULT_PORT,
     DOMAIN,
@@ -528,6 +531,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
             server_info["uuid"],
             raw_uuid=info.uuid,
         )
+    ups_monitoring = bool(
+        entry.options.get(CONF_ENABLE_UPS_MONITORING, DEFAULT_ENABLE_UPS_MONITORING)
+    )
+    if not ups_monitoring:
+        async_cleanup_disabled_ups_entities(
+            hass,
+            entry,
+            server_info["uuid"],
+            raw_uuid=info.uuid,
+        )
 
     (
         system_coordinator,
@@ -555,6 +568,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
         system_coordinator=system_coordinator,
         storage_coordinator=storage_coordinator,
         server_name=server_name,
+        enable_ups_updates=ups_monitoring,
     )
 
     entry.runtime_data = UnraidRuntimeData(

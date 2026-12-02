@@ -58,8 +58,10 @@ from unraid_api.models import (
 from .array_operation import ArrayOperation
 from .const import (
     CONF_ENABLE_DOCKER_MONITORING,
+    CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     DEFAULT_ENABLE_DOCKER_MONITORING,
+    DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
     DOCKER_POLL_INTERVAL,
     DOCKER_UPDATE_STATUS_UNKNOWN,
@@ -251,6 +253,12 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         # Cached UPS device list to keep the last known-good value across
         # failed optional queries.
         self._cached_ups_devices: list[UPSDevice] = []
+        # When UPS monitoring is off, the UPS query never runs (#469).
+        self.ups_monitoring_enabled = bool(
+            config_entry.options.get(
+                CONF_ENABLE_UPS_MONITORING, DEFAULT_ENABLE_UPS_MONITORING
+            )
+        )
         # UPS query backoff state (see _query_ups_if_due).
         self._ups_seen = False
         self._ups_consecutive_failures = 0
@@ -403,10 +411,19 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         next poll after request_ups_query(). Connection errors and timeouts
         do not count. When a UPS was seen, the query runs on each poll.
 
+        When UPS monitoring is off, no query runs and the result is empty.
+
         Returns:
-            Same as _query_optional_ups(). Also None when the query is skipped.
+            Same as _query_optional_ups(). Also None when the query is skipped
+            during backoff, and [] when UPS monitoring is off.
 
         """
+        if not self.ups_monitoring_enabled:
+            # A successful empty inventory. Setup already removed the UPS
+            # entities (async_cleanup_disabled_ups_entities), so stale-entity
+            # cleanup has nothing to remove for UPS.
+            return []
+
         now = time.monotonic()
         if (
             self._ups_backoff_active

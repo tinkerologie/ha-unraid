@@ -143,17 +143,18 @@ You can change integration options at any time after setup. Saving changes reloa
    - **Enable Docker container monitoring**: Enabled by default. When disabled, Home Assistant does not create per-container switches, buttons, sensors, binary sensors, or update entities. It also removes existing per-container entities for that server. Docker data polling and server-level Docker summary sensors and buttons continue.
    - **Enable container update sensors**: Enabled by default. Applies only when Docker container monitoring is enabled.
    - **Enable virtual machine monitoring**: Enabled by default. When disabled, Home Assistant does not create per-VM switches, buttons, or status sensors. It also removes existing per-VM entities for that server.
-   - **UPS capacity (VA)**: Optional. Your UPS VA rating for reference. Shown when the server reports a UPS.
-   - **UPS nominal power (W)**: Required for the UPS Power sensor in the Energy Dashboard. Shown when the server reports a UPS.
+   - **Enable UPS monitoring**: Enabled by default. When disabled, the integration does not query UPS devices or subscribe to UPS updates. Home Assistant does not create UPS entities, and it removes existing UPS entities for that server. Use this when another integration, such as NUT, supplies the UPS data.
+   - **UPS capacity (VA)**: Optional. Your UPS VA rating for reference. Shown when UPS monitoring is enabled and the server reports a UPS.
+   - **UPS nominal power (W)**: Required for the UPS Power sensor in the Energy Dashboard. Shown when UPS monitoring is enabled and the server reports a UPS.
 
-> **Important**: Disabling Docker or VM monitoring removes only Home Assistant entity records. It does not touch containers or VMs on your Unraid server.
+> **Important**: Disabling Docker, VM, or UPS monitoring removes only Home Assistant entity records. It does not touch containers, VMs, or UPS settings on your Unraid server.
 >
 > Removing records discards entity customisations and can break dashboards or automations. When you enable an option again, Home Assistant recreates entities with default settings.
 >
-> If stale container or VM entities remain after an identity migration conflict, delete them manually:
+> If stale container, VM, or UPS entities remain after an identity migration conflict, delete them manually:
 >
 > 1. Go to **Settings** → **Devices & services** → **Unraid** → **Entities**.
-> 2. Filter the list by the container or VM name.
+> 2. Filter the list by the container name, the VM name, or "UPS".
 > 3. Delete each stale entity.
 >
 > Do not delete the shared server device.
@@ -266,7 +267,7 @@ The integration only creates entities for available services:
 - **No VMs defined** → No VM switches created
 - **No shares** → No share sensors created
 
-Entities are automatically created when services become available. Per-container Docker discovery pauses while **Enable Docker container monitoring** is off. Per-VM discovery pauses while **Enable virtual machine monitoring** is off.
+Entities are automatically created when services become available. Per-container Docker discovery pauses while **Enable Docker container monitoring** is off. Per-VM discovery pauses while **Enable virtual machine monitoring** is off. UPS queries stop while **Enable UPS monitoring** is off.
 
 ## Custom Dashboard Cards
 

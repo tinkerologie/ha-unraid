@@ -32,6 +32,7 @@ from unraid_api.models import (
 )
 
 from custom_components.unraid.const import (
+    CONF_ENABLE_UPS_MONITORING,
     DOCKER_POLL_INTERVAL,
     SYSTEM_POLL_INTERVAL,
     UPS_BACKOFF_FAILURE_THRESHOLD,
@@ -666,6 +667,24 @@ async def test_system_coordinator_handles_ups_query_failure(
     assert data is not None
     assert data.ups_devices == []
     assert data.info is not None
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_skips_ups_query_when_monitoring_disabled(
+    hass, mock_api_client, mock_config_entry
+):
+    """With UPS monitoring off, the UPS query never runs (#469)."""
+    mock_config_entry.options = {CONF_ENABLE_UPS_MONITORING: False}
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    coordinator.request_ups_query()
+    for _ in range(UPS_BACKOFF_FAILURE_THRESHOLD + 1):
+        data = await coordinator._async_update_data()
+
+    mock_api_client.typed_get_ups_devices.assert_not_called()
+    assert data.ups_devices == []
+    assert coordinator.ups_monitoring_enabled is False
 
 
 @pytest.mark.asyncio
