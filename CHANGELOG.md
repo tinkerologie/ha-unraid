@@ -7,6 +7,8 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-03
+
 ### Added
 
 - Add a read-only **Disk spin status** binary sensor for each rotational array, parity and cache disk. It is on when the disk is spinning and off when it is in standby, so spin history can be plotted on a dashboard. Sensors for disks added later appear without a reload.
