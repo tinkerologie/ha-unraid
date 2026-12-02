@@ -19,6 +19,10 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 - Reduce UPS queries to a server without a UPS daemon (for example, apcupsd is off because NUT controls the UPS). The Unraid API logs an error with a stack trace for each rejected query. After 3 consecutive rejections, the integration queries UPS devices every 15 minutes instead of every 30 seconds. Connection errors and timeouts do not count. A UPS event from the WebSocket subscription starts the UPS queries again at the next poll. If the integration found a UPS since the last start, it queries UPS devices on each poll. To add entities for a new UPS, reload the integration ([#465](https://github.com/tinkerologie/ha-unraid/issues/465)).
 - Mark GitHub-only sections of `README.md` (badges, installation instructions, development, contributing, and license) with `ha-marketplace:exclude` comments so the Home Assistant Marketplace shows only user-facing integration documentation.
 
+### Fixed
+
+- Create entities for a dynamic resource again when the resource returns after Home Assistant removes its entities, without an integration reload ([#464](https://github.com/tinkerologie/ha-unraid/issues/464)).
+
 ## [2026.11.3] - 2026-11-17
 
 ### Added

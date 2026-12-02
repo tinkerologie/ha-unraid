@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -515,6 +516,462 @@ def test_dynamic_entities_unsubscribe() -> None:
     assert len(listeners) == 1
     remove()
     assert listeners == []
+
+
+class _FakeDynamicEntity:
+    """Minimal fake entity supporting unique_id and async_on_remove."""
+
+    def __init__(
+        self,
+        unique_id: str | None,
+        *,
+        registry_entry: object | None = None,
+    ) -> None:
+        self.unique_id = unique_id
+        self.registry_entry = registry_entry
+        self._on_remove: list[Callable[[], None]] = []
+
+    def async_on_remove(self, callback: Callable[[], None]) -> None:
+        self._on_remove.append(callback)
+
+    def remove(self) -> None:
+        callbacks = list(self._on_remove)
+        self._on_remove.clear()
+        for callback in callbacks:
+            callback()
+
+
+def test_dynamic_entities_recreated_after_removal_and_return() -> None:
+    """Removed resource entities are recreated when the resource returns."""
+    from custom_components.unraid.entity import async_add_dynamic_resource_entities
+
+    coordinator, listeners = _make_listener_coordinator()
+    resources: list[dict[str, str]] = [{"name": "eth0"}]
+    added: list[_FakeDynamicEntity] = []
+    created_count = 0
+
+    def create_entities(res: dict[str, str]) -> list[_FakeDynamicEntity]:
+        nonlocal created_count
+        created_count += 1
+        return [_FakeDynamicEntity(f"uid_{res['name']}")]
+
+    async_add_dynamic_resource_entities(
+        coordinator=coordinator,
+        async_add_entities=added.extend,
+        get_resources=lambda: resources,
+        get_key=lambda r: r["name"],
+        create_entities=create_entities,
+    )
+    assert len(added) == 1
+    first = added[0]
+
+    # Resource disappears and its entity is removed from Home Assistant.
+    resources.clear()
+    first.remove()
+    listeners[0]()
+    assert len(added) == 1
+
+    # Resource returns -> recreated on next refresh.
+    resources.append({"name": "eth0"})
+    listeners[0]()
+    assert len(added) == 2
+    assert added[1] is not first
+    assert created_count == 2
+
+
+def test_dynamic_entities_retained_on_transient_absence_without_removal() -> None:
+    """Transiently absent resources are not re-added if still registered."""
+    from custom_components.unraid.entity import async_add_dynamic_resource_entities
+
+    coordinator, listeners = _make_listener_coordinator()
+    resources: list[dict[str, str]] = [{"name": "eth0"}]
+    added: list[_FakeDynamicEntity] = []
+
+    async_add_dynamic_resource_entities(
+        coordinator=coordinator,
+        async_add_entities=added.extend,
+        get_resources=lambda: resources,
+        get_key=lambda r: r["name"],
+        create_entities=lambda r: [_FakeDynamicEntity(f"uid_{r['name']}")],
+    )
+    assert len(added) == 1
+
+    # Resource disappears briefly without entity removal, then returns.
+    resources.clear()
+    listeners[0]()
+    resources.append({"name": "eth0"})
+    listeners[0]()
+    assert len(added) == 1
+
+
+def test_dynamic_entities_multi_entity_partial_and_full_removal() -> None:
+    """Partial removal recreates only missing entities; full removal recreates all."""
+    from custom_components.unraid.entity import async_add_dynamic_resource_entities
+
+    coordinator, listeners = _make_listener_coordinator()
+    resources: list[dict[str, str]] = [{"name": "eth0"}]
+    added: list[_FakeDynamicEntity] = []
+
+    async_add_dynamic_resource_entities(
+        coordinator=coordinator,
+        async_add_entities=added.extend,
+        get_resources=lambda: resources,
+        get_key=lambda r: r["name"],
+        create_entities=lambda r: [
+            _FakeDynamicEntity(f"uid_{r['name']}_rx"),
+            _FakeDynamicEntity(f"uid_{r['name']}_tx"),
+        ],
+    )
+    assert [e.unique_id for e in added] == ["uid_eth0_rx", "uid_eth0_tx"]
+    rx_v1, tx_v1 = added
+
+    # Remove only rx; tx remains active.
+    rx_v1.remove()
+    listeners[0]()
+    assert [e.unique_id for e in added] == [
+        "uid_eth0_rx",
+        "uid_eth0_tx",
+        "uid_eth0_rx",
+    ]
+    rx_v2 = added[2]
+    assert rx_v2 is not rx_v1
+
+    # Subsequent refresh does not re-add either entity.
+    listeners[0]()
+    assert len(added) == 3
+
+    # Remove both, resource disappears, then returns -> both recreated.
+    rx_v2.remove()
+    tx_v1.remove()
+    resources.clear()
+    listeners[0]()
+    assert len(added) == 3
+
+    resources.append({"name": "eth0"})
+    listeners[0]()
+    assert [e.unique_id for e in added[3:]] == ["uid_eth0_rx", "uid_eth0_tx"]
+
+
+def test_dynamic_entities_stale_remove_callback_does_not_forget_replacement() -> None:
+    """A duplicate remove callback on an old entity cannot drop its replacement."""
+    from custom_components.unraid.entity import async_add_dynamic_resource_entities
+
+    coordinator, listeners = _make_listener_coordinator()
+    resources: list[dict[str, str]] = [{"name": "eth0"}]
+    added: list[_FakeDynamicEntity] = []
+
+    async_add_dynamic_resource_entities(
+        coordinator=coordinator,
+        async_add_entities=added.extend,
+        get_resources=lambda: resources,
+        get_key=lambda r: r["name"],
+        create_entities=lambda r: [_FakeDynamicEntity(f"uid_{r['name']}")],
+    )
+    first = added[0]
+    stale_callbacks = list(first._on_remove)
+    first.remove()
+
+    listeners[0]()
+    assert len(added) == 2
+
+    # Replay the stale callback from the first entity after replacement exists.
+    for cb in stale_callbacks:
+        cb()
+
+    listeners[0]()
+    assert len(added) == 2
+
+
+def test_dynamic_entities_duplicate_keys_and_add_failure_rollback() -> None:
+    """Duplicate keys in one poll add once; add failures roll back cleanly."""
+    from custom_components.unraid.entity import async_add_dynamic_resource_entities
+
+    coordinator, listeners = _make_listener_coordinator()
+    resources: list[dict[str, str]] = [{"name": "eth0"}, {"name": "eth0"}]
+    added: list[_FakeDynamicEntity] = []
+    should_fail = True
+
+    def add_entities(entities: list[_FakeDynamicEntity]) -> None:
+        if should_fail:
+            raise RuntimeError("transient add failure")
+        added.extend(entities)
+
+    async_add_dynamic_resource_entities(
+        coordinator=coordinator,
+        async_add_entities=add_entities,
+        get_resources=lambda: resources,
+        get_key=lambda r: r["name"],
+        create_entities=lambda r: [_FakeDynamicEntity(f"uid_{r['name']}")],
+    )
+    assert added == []
+
+    # Next refresh succeeds and adds the entity once despite duplicate key.
+    should_fail = False
+    listeners[0]()
+    assert [e.unique_id for e in added] == ["uid_eth0"]
+
+
+def test_dynamic_entities_without_unique_id_fallback() -> None:
+    """Entities lacking unique_id still support partial/full removal."""
+    from custom_components.unraid.entity import async_add_dynamic_resource_entities
+
+    coordinator, listeners = _make_listener_coordinator()
+    added: list[_FakeDynamicEntity] = []
+
+    async_add_dynamic_resource_entities(
+        coordinator=coordinator,
+        async_add_entities=added.extend,
+        get_resources=lambda: [{"name": "eth0"}],
+        get_key=lambda r: r["name"],
+        create_entities=lambda _: [_FakeDynamicEntity(None), _FakeDynamicEntity(None)],
+    )
+    assert len(added) == 2
+    first, _second = added
+
+    first.remove()
+    listeners[0]()
+    assert len(added) == 3
+
+    added[1].remove()
+    added[2].remove()
+    listeners[0]()
+    assert len(added) == 5
+
+
+def test_dynamic_entities_empty_creation_and_partial_rollback() -> None:
+    """Empty create_entities results and partial rediscovery failures stay safe."""
+    from custom_components.unraid.entity import async_add_dynamic_resource_entities
+
+    coordinator, listeners = _make_listener_coordinator()
+    create_empty = True
+    should_fail = False
+    added: list[_FakeDynamicEntity] = []
+
+    def create_entities(res: dict[str, str]) -> list[_FakeDynamicEntity]:
+        if create_empty:
+            return []
+        return [
+            _FakeDynamicEntity(f"uid_{res['name']}_rx"),
+            _FakeDynamicEntity(f"uid_{res['name']}_tx"),
+        ]
+
+    def add_entities(entities: list[_FakeDynamicEntity]) -> None:
+        if should_fail:
+            raise RuntimeError("partial rediscovery add failed")
+        added.extend(entities)
+
+    async_add_dynamic_resource_entities(
+        coordinator=coordinator,
+        async_add_entities=add_entities,
+        get_resources=lambda: [{"name": "eth0"}],
+        get_key=lambda r: r["name"],
+        create_entities=create_entities,
+    )
+    assert added == []
+
+    # Returning entities later succeeds once create_entities produces them.
+    create_empty = False
+    listeners[0]()
+    assert [e.unique_id for e in added] == ["uid_eth0_rx", "uid_eth0_tx"]
+
+    # Partial removal followed by a failed async_add_entities restores rediscover.
+    added[0].remove()
+    should_fail = True
+    listeners[0]()
+    assert len(added) == 2
+
+    should_fail = False
+    listeners[0]()
+    assert [e.unique_id for e in added] == [
+        "uid_eth0_rx",
+        "uid_eth0_tx",
+        "uid_eth0_rx",
+    ]
+
+
+def test_dynamic_entities_disabled_entity_does_not_loop() -> None:
+    """Disabled entities aborted on add must not trigger re-add loops."""
+    from custom_components.unraid.entity import async_add_dynamic_resource_entities
+
+    coordinator, listeners = _make_listener_coordinator()
+    reg_entry = MagicMock(
+        disabled=True, domain="button", platform="unraid", unique_id="uid_disk1"
+    )
+    added: list[_FakeDynamicEntity] = []
+
+    async_add_dynamic_resource_entities(
+        coordinator=coordinator,
+        async_add_entities=added.extend,
+        get_resources=lambda: [{"id": "disk1"}],
+        get_key=lambda r: r["id"],
+        create_entities=lambda r: [
+            _FakeDynamicEntity(f"uid_{r['id']}", registry_entry=reg_entry)
+        ],
+    )
+    assert len(added) == 1
+
+    # Simulate HA's add_to_platform_abort calling async_on_remove callbacks.
+    added[0].remove()
+    listeners[0]()
+    assert len(added) == 1
+
+
+def _setup_unraid_entry(hass: object) -> AbstractAsyncContextManager[object]:
+    """Create and patch an Unraid MockConfigEntry for full-integration tests."""
+    from unittest.mock import AsyncMock
+
+    from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT, CONF_SSL
+    from pytest_homeassistant.common import MockConfigEntry
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower",
+        unique_id="test-uuid-123",
+        data={
+            CONF_HOST: "192.168.1.100",
+            CONF_API_KEY: "test-api-key",
+            CONF_PORT: 443,
+            CONF_SSL: True,
+        },
+    )
+    entry.add_to_hass(hass)  # type: ignore[arg-type]
+
+    @asynccontextmanager
+    async def _run() -> AsyncIterator[MockConfigEntry]:
+        ws_instance = MagicMock()
+        ws_instance.async_start = AsyncMock()
+        ws_instance.async_stop = AsyncMock()
+        with (
+            patch("custom_components.unraid.async_register_frontend"),
+            patch(
+                "custom_components.unraid.UnraidWebSocketManager",
+                return_value=ws_instance,
+            ),
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)  # type: ignore[attr-defined]
+            await hass.async_block_till_done()  # type: ignore[attr-defined]
+            try:
+                yield entry
+            finally:
+                assert await hass.config_entries.async_unload(entry.entry_id)  # type: ignore[attr-defined]
+
+    return _run()
+
+
+async def test_dynamic_network_entities_recreated_after_cleanup_and_return(
+    hass, mock_unraid_client
+) -> None:
+    """Removed dynamic entities recreate on resource return without reload."""
+    from homeassistant.helpers import entity_registry as er
+    from unraid_api.models import NetworkMetrics
+
+    mock_unraid_client.get_network_metrics.return_value = [
+        NetworkMetrics(id="eth0", name="eth0", rxSec=125.0, txSec=64.0)
+    ]
+
+    async with _setup_unraid_entry(hass) as entry:
+        runtime = entry.runtime_data
+        uuid = runtime.server_info["uuid"]
+        registry = er.async_get(hass)
+
+        def rx_entity_id() -> str | None:
+            return registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{uuid}_network_eth0_rx"
+            )
+
+        def tx_entity_id() -> str | None:
+            return registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{uuid}_network_eth0_tx"
+            )
+
+        assert rx_entity_id() is not None
+        assert tx_entity_id() is not None
+
+        # Interface disappears for 3 refreshes so cleanup removes both entities.
+        mock_unraid_client.get_network_metrics.return_value = []
+        for _ in range(3):
+            await runtime.system_coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+        assert rx_entity_id() is None
+        assert tx_entity_id() is None
+
+        # Interface returns -> entities recreate on the next refresh without reload.
+        mock_unraid_client.get_network_metrics.return_value = [
+            NetworkMetrics(id="eth0", name="eth0", rxSec=250.0, txSec=128.0)
+        ]
+        await runtime.system_coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        recreated_rx = rx_entity_id()
+        recreated_tx = tx_entity_id()
+        assert recreated_rx is not None
+        assert recreated_tx is not None
+        assert hass.states.get(recreated_rx) is not None
+        assert hass.states.get(recreated_tx) is not None
+
+        # Partial removal: delete only rx from the registry; next refresh restores rx.
+        registry.async_remove(recreated_rx)
+        await hass.async_block_till_done()
+        assert rx_entity_id() is None
+        assert tx_entity_id() == recreated_tx
+
+        await runtime.system_coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert rx_entity_id() is not None
+        assert tx_entity_id() == recreated_tx
+
+
+async def test_dynamic_disabled_entity_recreates_after_registry_delete(
+    hass, mock_unraid_client, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Disabled dynamic entities stay inert until deleted from the registry."""
+    from homeassistant.helpers import entity_registry as er
+    from unraid_api.models import ArrayDisk
+
+    disk = ArrayDisk(
+        id="disk1",
+        name="disk1",
+        device="/dev/sdb",
+        rotational=True,
+        status="DISK_OK",
+    )
+    mock_unraid_client.get_array.return_value = (
+        mock_unraid_client.get_array.return_value.model_copy(update={"disks": [disk]})
+    )
+
+    async with _setup_unraid_entry(hass) as entry:
+        runtime = entry.runtime_data
+        uuid = runtime.server_info["uuid"]
+        registry = er.async_get(hass)
+
+        def clear_btn_id() -> str | None:
+            return registry.async_get_entity_id(
+                "button", DOMAIN, f"{uuid}_disk_disk1_clear_statistics"
+            )
+
+        btn_id = clear_btn_id()
+        assert btn_id is not None
+        reg_entry = registry.async_get(btn_id)
+        assert reg_entry is not None
+        assert reg_entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+        # Refreshing while the disabled entry exists does not re-add it.
+        caplog.clear()
+        with caplog.at_level("DEBUG"):
+            await runtime.storage_coordinator.async_refresh()
+            await hass.async_block_till_done()
+        assert clear_btn_id() == btn_id
+        assert "Not adding entity" not in caplog.text
+
+        # Deleting the disabled registry entry lets the next refresh recreate it.
+        registry.async_remove(btn_id)
+        await hass.async_block_till_done()
+        assert clear_btn_id() is None
+
+        await runtime.storage_coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert clear_btn_id() is not None
 
 
 def test_deduplicate_disks() -> None:
