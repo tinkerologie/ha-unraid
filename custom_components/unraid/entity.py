@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import (
@@ -217,6 +218,173 @@ class UnraidEntity[CoordinatorT: DataUpdateCoordinator[Any] = UnraidCoordinator]
         return self.entity_description.available_fn(self.coordinator.data)
 
 
+type _EntityToken = tuple[str, Any]
+
+
+class _RegistryKey(NamedTuple):
+    """Entity registry lookup tuple for a disabled entity."""
+
+    domain: str
+    platform: str
+    unique_id: str
+
+
+class _TrackedEntity(NamedTuple):
+    """Identity of one registered entity instance within a resource."""
+
+    key: str
+    token: _EntityToken
+    sentinel: object
+
+
+class _AddedRecord(NamedTuple):
+    """Rollback record for an entity added during one sync pass."""
+
+    entity: _TrackedEntity
+    was_rediscover: bool
+
+
+def _entity_token(entity: Any, index: int) -> _EntityToken:
+    """Return a stable per-entity identity token within a resource."""
+    uid = getattr(entity, "unique_id", None)
+    return ("uid", uid) if uid is not None else ("index", index)
+
+
+class _UnraidDynamicResourceTracker[ResourceT]:
+    """Track dynamic resource entities across coordinator refreshes and removals."""
+
+    def __init__(
+        self,
+        *,
+        coordinator: UnraidCoordinator,
+        async_add_entities: Callable[[list[Any]], None],
+        get_resources: Callable[[], list[ResourceT]],
+        get_key: Callable[[ResourceT], str],
+        create_entities: Callable[[ResourceT], list[Any]],
+    ) -> None:
+        self._coordinator = coordinator
+        self._async_add_entities = async_add_entities
+        self._get_resources = get_resources
+        self._get_key = get_key
+        self._create_entities = create_entities
+        self._known: dict[str, dict[_EntityToken, object]] = {}
+        self._rediscover: set[str] = set()
+        self._disabled_tracked: dict[_RegistryKey, _TrackedEntity] = {}
+
+    def _forget_entity(self, tracked: _TrackedEntity) -> None:
+        key_map = self._known.get(tracked.key)
+        if key_map is None or key_map.get(tracked.token) is not tracked.sentinel:
+            return
+        del key_map[tracked.token]
+        if key_map:
+            self._rediscover.add(tracked.key)
+        else:
+            del self._known[tracked.key]
+            self._rediscover.discard(tracked.key)
+
+    def _make_remove_callback(
+        self, tracked: _TrackedEntity, entity: Any
+    ) -> Callable[[], None]:
+        def _on_entity_remove() -> None:
+            reg_entry = getattr(entity, "registry_entry", None)
+            if reg_entry is not None and getattr(reg_entry, "disabled", False):
+                domain = getattr(reg_entry, "domain", None)
+                platform = getattr(reg_entry, "platform", None)
+                unique_id = getattr(reg_entry, "unique_id", None)
+                if (
+                    isinstance(domain, str)
+                    and isinstance(platform, str)
+                    and isinstance(unique_id, str)
+                ):
+                    self._disabled_tracked[
+                        _RegistryKey(domain, platform, unique_id)
+                    ] = tracked
+                return
+            self._forget_entity(tracked)
+
+        return _on_entity_remove
+
+    def _prune_removed_disabled_entities(self) -> None:
+        if not self._disabled_tracked:
+            return
+        hass = getattr(self._coordinator, "hass", None)
+        if hass is None or not isinstance(getattr(hass, "data", None), dict):
+            return
+        ent_reg = er.async_get(hass)
+        for reg_key, tracked in tuple(self._disabled_tracked.items()):
+            if ent_reg.async_get_entity_id(*reg_key) is None:
+                self._disabled_tracked.pop(reg_key, None)
+                self._forget_entity(tracked)
+
+    def _collect_for_resource(
+        self,
+        key: str,
+        resource: ResourceT,
+        added_records: list[_AddedRecord],
+    ) -> list[Any]:
+        entities = self._create_entities(resource)
+        if not entities:
+            return []
+
+        existing = self._known.get(key)
+        was_rediscover = key in self._rediscover
+        key_map = existing if existing is not None else {}
+        new_entities: list[Any] = []
+
+        for idx, entity in enumerate(entities):
+            token = _entity_token(entity, idx)
+            if token in key_map:
+                continue
+            sentinel = object()
+            key_map[token] = sentinel
+            tracked = _TrackedEntity(key, token, sentinel)
+            added_records.append(_AddedRecord(tracked, was_rediscover))
+            on_remove = getattr(entity, "async_on_remove", None)
+            if callable(on_remove):
+                on_remove(self._make_remove_callback(tracked, entity))
+            new_entities.append(entity)
+
+        if existing is None and key_map:
+            self._known[key] = key_map
+        self._rediscover.discard(key)
+        return new_entities
+
+    def sync(self) -> None:
+        """Synchronize entities for live resources with the coordinator."""
+        # Runs as a coordinator listener on every refresh — a malformed
+        # resource must not break listener notification for the whole update.
+        added_records: list[_AddedRecord] = []
+        try:
+            self._prune_removed_disabled_entities()
+            seen_keys: set[str] = set()
+            new_entities: list[Any] = []
+            for resource in self._get_resources():
+                key = self._get_key(resource)
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                if key in self._known and key not in self._rediscover:
+                    continue
+                new_entities.extend(
+                    self._collect_for_resource(key, resource, added_records)
+                )
+
+            if new_entities:
+                self._async_add_entities(new_entities)
+        except Exception:
+            for record in added_records:
+                self._forget_entity(record.entity)
+                if record.was_rediscover and record.entity.key in self._known:
+                    self._rediscover.add(record.entity.key)
+            _LOGGER.exception("Failed to sync dynamically discovered entities")
+
+    def clear(self) -> None:
+        """Clear tracked resource state on listener removal."""
+        self._known.clear()
+        self._rediscover.clear()
+        self._disabled_tracked.clear()
+
+
 def async_add_dynamic_resource_entities[ResourceT](
     *,
     coordinator: UnraidCoordinator,
@@ -228,34 +396,34 @@ def async_add_dynamic_resource_entities[ResourceT](
     """
     Create entities for resources present now and any discovered later.
 
-    Tracks resources by a stable key (e.g. container/VM name) and adds
-    entities for new ones on every coordinator refresh, so resources that
-    appear after setup (a newly created container, VM, or network interface)
-    get entities without an integration reload.
+    Tracks resources by a stable key (e.g. container/VM name or disk/interface
+    ID) and adds entities for new ones on every coordinator refresh, so
+    resources that appear after setup (or return after their entities were
+    removed from Home Assistant) get entities without an integration reload.
+
+    Entity removal is tracked via ``Entity.async_on_remove`` rather than
+    resource absence alone, preserving cleanup grace periods and retained
+    telemetry entities. Disabled entities remain tracked until deleted from the
+    entity registry so they do not trigger repeated add attempts.
 
     Returns the listener-removal callable from the coordinator; platform
     setup should pass it to ``entry.async_on_unload``.
     """
-    known: set[str] = set()
+    tracker = _UnraidDynamicResourceTracker(
+        coordinator=coordinator,
+        async_add_entities=async_add_entities,
+        get_resources=get_resources,
+        get_key=get_key,
+        create_entities=create_entities,
+    )
+    tracker.sync()
+    unsubscribe = coordinator.async_add_listener(tracker.sync)
 
-    def _sync_entities() -> None:
-        # Runs as a coordinator listener on every refresh — a malformed
-        # resource must not break listener notification for the whole update.
-        try:
-            new_entities: list[Any] = []
-            for resource in get_resources():
-                key = get_key(resource)
-                if key in known:
-                    continue
-                known.add(key)
-                new_entities.extend(create_entities(resource))
-            if new_entities:
-                async_add_entities(new_entities)
-        except Exception:
-            _LOGGER.exception("Failed to sync dynamically discovered entities")
+    def _remove_listener() -> None:
+        unsubscribe()
+        tracker.clear()
 
-    _sync_entities()
-    return coordinator.async_add_listener(_sync_entities)
+    return _remove_listener
 
 
 def deduplicate_disks(
