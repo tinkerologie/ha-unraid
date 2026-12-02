@@ -1,5 +1,6 @@
 # Home Assistant Integration for Unraid®
 
+<!-- ha-marketplace:exclude-start -->
 <!-- BADGES:START -->
 [![Marketplace and HACS](https://img.shields.io/badge/Marketplace%20%7C%20HACS-Default-orange.svg)](https://www.hacs.xyz/docs/marketplace/)
 [![GitHub Last Commit](https://img.shields.io/github/last-commit/tinkerologie/ha-unraid)](https://github.com/tinkerologie/ha-unraid/commits/main)
@@ -7,6 +8,7 @@
 [![codecov](https://codecov.io/gh/tinkerologie/ha-unraid/graph/badge.svg)](https://codecov.io/gh/tinkerologie/ha-unraid)
 [![License](https://img.shields.io/github/license/tinkerologie/ha-unraid)](./LICENSE)
 <!-- BADGES:END -->
+<!-- ha-marketplace:exclude-end -->
 
 This Home Assistant integration monitors and controls Unraid servers through the official GraphQL API.
 
@@ -15,6 +17,7 @@ This Home Assistant integration monitors and controls Unraid servers through the
 > **Important**: If you have a problem, check the Unraid GraphQL API version. Use the Unraid Connect plugin to install the **latest version**. The latest version corrects many known problems.
 >
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Marketplace (Recommended)
@@ -25,6 +28,7 @@ This Home Assistant integration monitors and controls Unraid servers through the
 2. Search for **Unraid**.
 3. Select **Download**.
 4. Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Features
 
@@ -78,6 +82,7 @@ Docker update entities show the cached image details, installed tag, and update 
 - **Unraid Server**: **GraphQL API v4.31.1 or later**. Use the [Unraid Connect](https://unraid.net/connect) plugin to update the API.
 - **Unraid API Key**: Generated in Unraid settings
 
+<!-- ha-marketplace:exclude-start -->
 ### Manual Installation
 
 1. Download `unraid.zip` from the [latest release](https://github.com/tinkerologie/ha-unraid/releases/latest)
@@ -106,6 +111,7 @@ gh attestation verify unraid.zip --repo tinkerologie/ha-unraid \
 # Immutable releases only: the asset belongs to the published release
 gh release verify-asset <tag> unraid.zip --repo tinkerologie/ha-unraid
 ```
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
@@ -560,6 +566,7 @@ automation:
           entity_id: switch.unraid_tower_plex
 ```
 
+<!-- ha-marketplace:exclude-start -->
 ## Development
 
 ### Prerequisites
@@ -609,6 +616,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
 ## License
 
 Licensed under the Apache License 2.0 - see [LICENSE](LICENSE) for details.
+<!-- ha-marketplace:exclude-end -->
 
 ## Disclaimer
 
