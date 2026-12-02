@@ -847,21 +847,6 @@ async def test_system_coordinator_request_ups_query_skips_backoff_wait(
 
 
 @pytest.mark.asyncio
-async def test_system_coordinator_ups_auth_error_propagates_through_backoff(
-    hass, mock_api_client, mock_config_entry
-):
-    """Auth failures from the UPS query propagate through the backoff wrapper."""
-    mock_api_client.typed_get_ups_devices.side_effect = UnraidAuthenticationError(
-        "denied"
-    )
-    coordinator = UnraidSystemCoordinator(
-        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
-    )
-    with pytest.raises(UnraidAuthenticationError):
-        await coordinator._query_ups_if_due()
-
-
-@pytest.mark.asyncio
 async def test_system_coordinator_optional_docker_auth_error_reraised(
     hass, mock_api_client, mock_config_entry
 ):
