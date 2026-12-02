@@ -31,7 +31,12 @@ from unraid_api.models import (
     VmDomain,
 )
 
-from custom_components.unraid.const import DOCKER_POLL_INTERVAL
+from custom_components.unraid.const import (
+    DOCKER_POLL_INTERVAL,
+    SYSTEM_POLL_INTERVAL,
+    UPS_BACKOFF_FAILURE_THRESHOLD,
+    UPS_BACKOFF_INTERVAL,
+)
 from custom_components.unraid.coordinator import (
     UnraidInfraCoordinator,
     UnraidStorageCoordinator,
@@ -661,6 +666,184 @@ async def test_system_coordinator_handles_ups_query_failure(
     assert data is not None
     assert data.ups_devices == []
     assert data.info is not None
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_backs_off_ups_query_without_ups(
+    hass, mock_api_client, mock_config_entry, monkeypatch
+):
+    """Repeated UPS failures with no UPS seen slow the UPS query down."""
+    fake_time = {"now": 1000.0}
+    monkeypatch.setattr(
+        "custom_components.unraid.coordinator.time.monotonic",
+        lambda: fake_time["now"],
+    )
+    mock_api_client.typed_get_ups_devices.side_effect = UnraidAPIError(
+        "No UPS data returned from apcaccess"
+    )
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+
+    # Each poll queries the UPS until the failure threshold is reached.
+    for _ in range(UPS_BACKOFF_FAILURE_THRESHOLD):
+        await coordinator._async_update_data()
+        fake_time["now"] += SYSTEM_POLL_INTERVAL
+    assert (
+        mock_api_client.typed_get_ups_devices.call_count
+        == UPS_BACKOFF_FAILURE_THRESHOLD
+    )
+    assert coordinator._ups_backoff_active is True
+
+    # During the backoff interval, polls skip the UPS query. Other data still
+    # refreshes on each poll.
+    metrics_calls = mock_api_client.get_system_metrics_safe.call_count
+    data = await coordinator._async_update_data()
+    assert (
+        mock_api_client.typed_get_ups_devices.call_count
+        == UPS_BACKOFF_FAILURE_THRESHOLD
+    )
+    assert mock_api_client.get_system_metrics_safe.call_count == metrics_calls + 1
+    assert data.ups_devices == []
+    assert coordinator.optional_query_status["ups_devices"] is False
+
+    # After the backoff interval, the UPS query runs again.
+    fake_time["now"] += UPS_BACKOFF_INTERVAL
+    await coordinator._async_update_data()
+    assert (
+        mock_api_client.typed_get_ups_devices.call_count
+        == UPS_BACKOFF_FAILURE_THRESHOLD + 1
+    )
+    assert coordinator._ups_backoff_active is True
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_ups_backoff_ends_when_ups_found(
+    hass, mock_api_client, mock_config_entry, monkeypatch
+):
+    """A UPS found on a backoff retry restores the UPS query on each poll."""
+    fake_time = {"now": 1000.0}
+    monkeypatch.setattr(
+        "custom_components.unraid.coordinator.time.monotonic",
+        lambda: fake_time["now"],
+    )
+    mock_api_client.typed_get_ups_devices.side_effect = UnraidAPIError("No UPS")
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    for _ in range(UPS_BACKOFF_FAILURE_THRESHOLD):
+        await coordinator._async_update_data()
+        fake_time["now"] += SYSTEM_POLL_INTERVAL
+    assert coordinator._ups_backoff_active is True
+
+    mock_api_client.typed_get_ups_devices.side_effect = None
+    mock_api_client.typed_get_ups_devices.return_value = [make_ups()]
+    fake_time["now"] += UPS_BACKOFF_INTERVAL
+    data = await coordinator._async_update_data()
+    assert len(data.ups_devices) == 1
+    assert coordinator._ups_backoff_active is False
+
+    calls = mock_api_client.typed_get_ups_devices.call_count
+    fake_time["now"] += SYSTEM_POLL_INTERVAL
+    await coordinator._async_update_data()
+    assert mock_api_client.typed_get_ups_devices.call_count == calls + 1
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_no_ups_backoff_after_ups_seen(
+    hass, mock_api_client, mock_config_entry, monkeypatch
+):
+    """A known UPS keeps the UPS query on each poll, even after failures."""
+    fake_time = {"now": 1000.0}
+    monkeypatch.setattr(
+        "custom_components.unraid.coordinator.time.monotonic",
+        lambda: fake_time["now"],
+    )
+    mock_api_client.typed_get_ups_devices.return_value = [make_ups()]
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    await coordinator._async_update_data()
+
+    mock_api_client.typed_get_ups_devices.side_effect = UnraidAPIError(
+        "apcupsd stopped"
+    )
+    polls = UPS_BACKOFF_FAILURE_THRESHOLD + 2
+    for _ in range(polls):
+        fake_time["now"] += SYSTEM_POLL_INTERVAL
+        data = await coordinator._async_update_data()
+    assert mock_api_client.typed_get_ups_devices.call_count == 1 + polls
+    assert coordinator._ups_backoff_active is False
+    # The last known-good UPS stays in the data.
+    assert len(data.ups_devices) == 1
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_ups_success_without_devices_resets_failures(
+    hass, mock_api_client, mock_config_entry
+):
+    """A successful empty UPS result resets the failure count."""
+    mock_api_client.typed_get_ups_devices.side_effect = UnraidAPIError("No UPS")
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    for _ in range(UPS_BACKOFF_FAILURE_THRESHOLD - 1):
+        await coordinator._async_update_data()
+
+    mock_api_client.typed_get_ups_devices.side_effect = None
+    mock_api_client.typed_get_ups_devices.return_value = []
+    await coordinator._async_update_data()
+
+    mock_api_client.typed_get_ups_devices.side_effect = UnraidAPIError("No UPS")
+    await coordinator._async_update_data()
+    assert coordinator._ups_backoff_active is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [UnraidConnectionError("down"), UnraidTimeoutError("slow")],
+)
+async def test_system_coordinator_transient_ups_errors_do_not_back_off(
+    hass, mock_api_client, mock_config_entry, error
+):
+    """Connection errors and timeouts do not count toward the UPS backoff."""
+    mock_api_client.typed_get_ups_devices.side_effect = error
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    polls = UPS_BACKOFF_FAILURE_THRESHOLD + 2
+    for _ in range(polls):
+        await coordinator._async_update_data()
+    assert coordinator._ups_backoff_active is False
+    assert mock_api_client.typed_get_ups_devices.call_count == polls
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_request_ups_query_skips_backoff_wait(
+    hass, mock_api_client, mock_config_entry, monkeypatch
+):
+    """request_ups_query() makes the next poll query UPS during backoff."""
+    fake_time = {"now": 1000.0}
+    monkeypatch.setattr(
+        "custom_components.unraid.coordinator.time.monotonic",
+        lambda: fake_time["now"],
+    )
+    mock_api_client.typed_get_ups_devices.side_effect = UnraidAPIError("No UPS")
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    for _ in range(UPS_BACKOFF_FAILURE_THRESHOLD):
+        await coordinator._async_update_data()
+        fake_time["now"] += SYSTEM_POLL_INTERVAL
+    assert coordinator._ups_backoff_active is True
+
+    mock_api_client.typed_get_ups_devices.side_effect = None
+    mock_api_client.typed_get_ups_devices.return_value = [make_ups()]
+    coordinator.request_ups_query()
+    data = await coordinator._async_update_data()
+    assert len(data.ups_devices) == 1
+    assert coordinator._ups_backoff_active is False
 
 
 @pytest.mark.asyncio

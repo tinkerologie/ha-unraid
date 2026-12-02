@@ -67,6 +67,8 @@ from .const import (
     INFRA_POLL_INTERVAL,
     STORAGE_POLL_INTERVAL,
     SYSTEM_POLL_INTERVAL,
+    UPS_BACKOFF_FAILURE_THRESHOLD,
+    UPS_BACKOFF_INTERVAL,
 )
 from .docker_entities import DockerEntityLifecycle, container_name
 from .notification_events import NotificationEventDelivery
@@ -249,6 +251,10 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         # Cached UPS device list to keep the last known-good value across
         # failed optional queries.
         self._cached_ups_devices: list[UPSDevice] = []
+        # UPS query backoff state (see _query_ups_if_due).
+        self._ups_seen = False
+        self._ups_consecutive_failures = 0
+        self._last_ups_query: float | None = None
         # Cached network metrics list to keep the last known-good value across
         # failed optional queries.
         self._cached_network_metrics: list[NetworkMetrics] = []
@@ -346,12 +352,71 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
 
         """
         try:
-            return await self.api_client.typed_get_ups_devices()
+            result = await self.api_client.typed_get_ups_devices()
         except UnraidAuthenticationError:
             raise
-        except (UnraidAPIError, UnraidConnectionError, UnraidTimeoutError) as err:
+        except (UnraidConnectionError, UnraidTimeoutError) as err:
+            # Transient transport failure: not counted toward the UPS backoff.
             _LOGGER.debug("UPS data not available: %s", err)
             return None
+        except UnraidAPIError as err:
+            # The server rejected the query (for example, no UPS daemon runs).
+            _LOGGER.debug("UPS data not available: %s", err)
+            self._ups_consecutive_failures += 1
+            if self._ups_consecutive_failures == UPS_BACKOFF_FAILURE_THRESHOLD and (
+                not self._ups_seen
+            ):
+                _LOGGER.debug(
+                    "UPS query failed %d times for %s with no UPS seen; "
+                    "retrying every %d seconds",
+                    self._ups_consecutive_failures,
+                    self._server_name,
+                    UPS_BACKOFF_INTERVAL,
+                )
+            return None
+
+        self._ups_consecutive_failures = 0
+        if result:
+            self._ups_seen = True
+        return result
+
+    @property
+    def _ups_backoff_active(self) -> bool:
+        """Return True if the UPS query runs at the slower backoff cadence."""
+        return (
+            not self._ups_seen
+            and self._ups_consecutive_failures >= UPS_BACKOFF_FAILURE_THRESHOLD
+        )
+
+    def request_ups_query(self) -> None:
+        """Make the next system poll query UPS devices, also during backoff."""
+        self._last_ups_query = None
+
+    async def _query_ups_if_due(self) -> list[UPSDevice] | None:
+        """
+        Query UPS devices, with a slower cadence for servers without a UPS.
+
+        A server with no UPS daemon rejects each upsDevices query, and the
+        Unraid API logs each rejection as an error with a stack trace. After
+        UPS_BACKOFF_FAILURE_THRESHOLD consecutive rejections with no UPS seen
+        since setup, query only every UPS_BACKOFF_INTERVAL seconds, or at the
+        next poll after request_ups_query(). Connection errors and timeouts
+        do not count. When a UPS was seen, the query runs on each poll.
+
+        Returns:
+            Same as _query_optional_ups(). Also None when the query is skipped.
+
+        """
+        now = time.monotonic()
+        if (
+            self._ups_backoff_active
+            and self._last_ups_query is not None
+            and now - self._last_ups_query < UPS_BACKOFF_INTERVAL
+        ):
+            return None
+
+        self._last_ups_query = now
+        return await self._query_optional_ups()
 
     async def _query_optional_network_metrics(self) -> list[NetworkMetrics] | None:
         """
@@ -549,7 +614,7 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
                     self._query_optional_docker(),
                     self._query_optional_container_update_statuses(),
                     self._query_optional_vms(),
-                    self._query_optional_ups(),
+                    self._query_ups_if_due(),
                     self._query_optional_mover_status(),
                 ),
                 asyncio.gather(
@@ -578,7 +643,7 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
                 plugin_ops_result,
             ) = await asyncio.gather(
                 self._query_optional_vms(),
-                self._query_optional_ups(),
+                self._query_ups_if_due(),
                 self._query_optional_mover_status(),
                 self._query_optional_network_metrics(),
                 self._query_optional_network_interfaces(),

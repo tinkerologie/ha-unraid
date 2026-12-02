@@ -129,6 +129,12 @@ INFRA_POLL_INTERVAL: Final = 900  # seconds (15 minutes) - services, registratio
 # spikes on the server. Container control actions still refresh on demand via
 # UnraidSystemCoordinator.async_request_docker_refresh().
 DOCKER_POLL_INTERVAL: Final = 60  # seconds - Docker container list
+# On a server with no UPS daemon (for example apcupsd off, NUT used instead),
+# each upsDevices query fails and the Unraid API logs an error with a stack
+# trace. After this number of consecutive failures with no UPS seen yet, the
+# UPS query runs every UPS_BACKOFF_INTERVAL instead of on each system poll.
+UPS_BACKOFF_FAILURE_THRESHOLD: Final = 3
+UPS_BACKOFF_INTERVAL: Final = INFRA_POLL_INTERVAL  # seconds - UPS retry cadence
 
 # =============================================================================
 # WebSocket Subscription Constants

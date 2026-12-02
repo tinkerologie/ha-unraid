@@ -207,6 +207,10 @@ class UnraidWebSocketManager:
                 self._server_name,
                 update,
             )
+            # An event with a UPS id means a UPS exists: end any UPS query
+            # backoff. Empty or error events ({} or None) do not.
+            if isinstance(update, dict) and update.get("id"):
+                self._system_coordinator.request_ups_query()
             if self._should_trigger_refresh(self._last_ups_refresh):
                 self._last_ups_refresh = time.monotonic()
                 await self._system_coordinator.async_request_refresh()
