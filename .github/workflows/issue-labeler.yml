@@ -14,4 +14,4 @@ jobs:
   label:
     permissions:
       issues: write # add bug/enhancement labels, and create them if missing
-    uses: tinkerologie/.github/.github/workflows/issue-labeler.yml@7e5c22ca873253fd90c454d2d4175930fad0557b # shared governance
+    uses: tinkerologie/.github/.github/workflows/issue-labeler.yml@4739aac8ff1f0b714c19d4a2c04d23d863cb2d0d # shared governance
