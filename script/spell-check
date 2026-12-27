@@ -44,6 +44,7 @@ codespell \
     AGENTS.md \
     CLAUDE.md \
     GEMINI.md \
+    docs/agents/ \
     script/ \
     tests/
 

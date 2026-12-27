@@ -1,60 +1,36 @@
 # Gemini Instructions — ha-unraid
 
-> Read **[`AGENTS.md`](AGENTS.md)** for project documentation.
-> This file is a thin wrapper for Google Gemini / Gemini Code Assist agents.
-
-## ⚠️ Critical Rule: Never Bypass `unraid-api`
-
-All communication with the Unraid server **must** go through the
-[`unraid-api`](https://github.com/tinkerologie/unraid-api) library
-(`UnraidClient`). Do not add direct GraphQL, HTTP, WebSocket, or SSH I/O.
-Do not reimplement or bypass the library.
-
-If a fix needs something `unraid-api` does not expose, **STOP**: do not work
-around it here. Open an issue on **https://github.com/tinkerologie/unraid-api**
-and direct the user there. Full policy in [`AGENTS.md`](AGENTS.md) → "Critical
-Rule: Never Bypass `unraid-api`".
-
-## Quick Reference
-
-- **Domain**: `unraid` | **Prefix**: `Unraid` | **Python**: 3.14.2+ | **HA**: 2026.9.0+ (target 2026.10 practice) | **Dep**: `unraid-api>=1.16.0`
-- **Platforms**: `sensor`, `binary_sensor`, `switch`, `button`, `event`, `update`
-- **Server identity**: `{server_uuid}` is always `entry.runtime_data.server_info["uuid"]` (set in `__init__.py`). For a placeholder SMBIOS UUID, the resolved identity includes the hostname. Never key registries on `ServerInfo.uuid`.
-- **Deprecated HA APIs**: see `AGENTS.md` → "Home Assistant API Currency (2026.10+)" before touching registries, device info, config flows or units
-- **Code**: `custom_components/unraid/` | **Tests**: `tests/`
-- **Lint**: `./script/lint` | **Test**: `./script/test` | **Check**: `./script/check`
+> Read **[`AGENTS.md`](AGENTS.md)** first. It is the single source of truth for
+> workflow, architecture pointers, commands, boundaries, and PR governance.
 
 ## Path-Specific Instructions
 
-When editing specific file types, consult the relevant instruction file in `.github/instructions/`:
+Consult the matching file in `.github/instructions/` when editing:
 
-| File Pattern                                        | Instruction File                                                                                |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `**/*.py`                                           | [`python.instructions.md`](.github/instructions/python.instructions.md)                         |
-| Entity platform files (`sensor.py` ... `event.py`, `update.py`, `entity.py`) | [`entities.instructions.md`](.github/instructions/entities.instructions.md)                     |
-| `__init__.py` / `config_flow.py` / `coordinator.py` | [`api.instructions.md`](.github/instructions/api.instructions.md)                               |
-| `coordinator.py` / `websocket.py` / `cleanup.py`    | [`coordinator.instructions.md`](.github/instructions/coordinator.instructions.md)               |
-| `config_flow.py`                                    | [`config_flow.instructions.md`](.github/instructions/config_flow.instructions.md)               |
-| `diagnostics.py`                                    | [`diagnostics.instructions.md`](.github/instructions/diagnostics.instructions.md)               |
-| `tests/**/*.py`                                     | [`tests.instructions.md`](.github/instructions/tests.instructions.md)                           |
-| `strings.json`, `translations/`                     | [`translations.instructions.md`](.github/instructions/translations.instructions.md)             |
-| `icons.json`                                        | [`json.instructions.md`](.github/instructions/json.instructions.md)                             |
-| `manifest.json`                                     | [`manifest.instructions.md`](.github/instructions/manifest.instructions.md)                     |
-| `quality_scale.yaml`                                | [`yaml.instructions.md`](.github/instructions/yaml.instructions.md)                             |
-| `**/configuration.yaml`                             | [`configuration_yaml.instructions.md`](.github/instructions/configuration_yaml.instructions.md) |
-| `**/*.md`                                           | [`markdown.instructions.md`](.github/instructions/markdown.instructions.md)                     |
-| `services.yaml` / `services.py`                     | [`service_actions.instructions.md`](.github/instructions/service_actions.instructions.md)       |
-| `services.yaml`                                     | [`services_yaml.instructions.md`](.github/instructions/services_yaml.instructions.md)           |
+| File Pattern | Instruction File |
+| --- | --- |
+| `**/*.py` | [`python.instructions.md`](.github/instructions/python.instructions.md) |
+| Entity platforms (`sensor.py` ... `event.py`, `update.py`, `entity.py`) | [`entities.instructions.md`](.github/instructions/entities.instructions.md) |
+| `__init__.py` / `config_flow.py` / `coordinator.py` | [`api.instructions.md`](.github/instructions/api.instructions.md) |
+| `coordinator.py` / `websocket.py` / `cleanup.py` | [`coordinator.instructions.md`](.github/instructions/coordinator.instructions.md) |
+| `config_flow.py` | [`config_flow.instructions.md`](.github/instructions/config_flow.instructions.md) |
+| `diagnostics.py` | [`diagnostics.instructions.md`](.github/instructions/diagnostics.instructions.md) |
+| `tests/**/*.py` | [`tests.instructions.md`](.github/instructions/tests.instructions.md) |
+| `strings.json`, `translations/` | [`translations.instructions.md`](.github/instructions/translations.instructions.md) |
+| `icons.json` | [`json.instructions.md`](.github/instructions/json.instructions.md) |
+| `manifest.json` | [`manifest.instructions.md`](.github/instructions/manifest.instructions.md) |
+| `quality_scale.yaml` | [`yaml.instructions.md`](.github/instructions/yaml.instructions.md) |
+| `**/configuration.yaml` | [`configuration_yaml.instructions.md`](.github/instructions/configuration_yaml.instructions.md) |
+| `**/*.md` | [`markdown.instructions.md`](.github/instructions/markdown.instructions.md) |
+| `services.yaml` / `services.py` | [`service_actions.instructions.md`](.github/instructions/service_actions.instructions.md), [`services_yaml.instructions.md`](.github/instructions/services_yaml.instructions.md) |
 
 ## Task Prompts
 
-Reusable prompts for common tasks in `.github/prompts/`:
+Reusable step-by-step prompts live in `.github/prompts/` (sensors, entity platforms,
+config options, actions, coordinator debugging, plans, integration review, translations).
 
-- **Add New Sensor** — Step-by-step sensor entity creation
-- **Add Entity Platform** — Adding a new platform (number, select, etc.)
-- **Add Config Option** — Adding options flow fields
-- **Add Action** — Adding custom service actions
-- **Debug Coordinator Issue** — Troubleshooting coordinator problems
-- **Create Implementation Plan** — Structured planning for new features
-- **Review Integration** — Quality scale and best practices audit
-- **Update Translations** — Translation string management
+## Agent Skills
+
+- **Issue tracker:** read `docs/agents/issue-tracker.md` before issue operations.
+- **Triage labels:** read `docs/agents/triage-labels.md` before triage.
+- **Domain docs:** read `docs/agents/domain.md` before exploring `GLOSSARY.md` or `docs/adr/`.

@@ -46,6 +46,7 @@ codespell \
     AGENTS.md \
     CLAUDE.md \
     GEMINI.md \
+    docs/agents/ \
     script/ \
     tests/ 2>&1 || spell_exit=$?
 
