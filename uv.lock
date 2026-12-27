@@ -1163,7 +1163,7 @@ requires-dist = [
     { name = "pytest-homeassistant", extras = ["bluetooth"], marker = "extra == 'test'", specifier = "==2026.12.3" },
     { name = "pytest-timeout", marker = "extra == 'test'", specifier = ">=2.4.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.8" },
-    { name = "unraid-api", specifier = ">=1.16.3" },
+    { name = "unraid-api", specifier = ">=1.16.4" },
 ]
 provides-extras = ["test", "dev"]
 
@@ -2941,16 +2941,16 @@ wheels = [
 
 [[package]]
 name = "unraid-api"
-version = "1.16.3"
+version = "1.16.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "packaging" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8b/6d/3d4eac48010385e4cc34502b0bd41ea0fd2bbe77b4ef0dd3ae0aa140aaf9/unraid_api-1.16.3.tar.gz", hash = "sha256:6724aaf2c46676c7a285e43f16bb98b2a731c3bc4e7ff559159ebc2e33c996d1", size = 69840, upload-time = "2026-12-24T01:51:45.932Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f0/21/16ff6ef771b64f4a6b056cd7ba1712bb98eeb1a97460a12bdd1779ee0879/unraid_api-1.16.4.tar.gz", hash = "sha256:b43c12c8827727f2cdec1fd06bad4f6c30c7aa5cdf2a4d230ae868a1bbe8f5ed", size = 69948, upload-time = "2026-12-27T04:41:07.677Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/77/af/096f62e48b4624946fa7dc7aa05fcac33728eb8be34accb2f73ca39fdf47/unraid_api-1.16.3-py3-none-any.whl", hash = "sha256:42d67894a934bd06452d5a1248239a0f4e2cf981fde27219d1aa5a6e75e89902", size = 72588, upload-time = "2026-12-24T01:51:44.379Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/5a/42aebe69a94f323e7173a471c7106c76eacf408acfc7eb55b8a20a795e0d/unraid_api-1.16.4-py3-none-any.whl", hash = "sha256:755f940b44544a7910f76970f889d9effd516a544a5cbba791bc8cda25bede52", size = 72710, upload-time = "2026-12-27T04:41:06.261Z" },
 ]
 
 [[package]]
