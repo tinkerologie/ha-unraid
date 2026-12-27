@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -13,6 +14,10 @@ from unraid_api.exceptions import (
 )
 from unraid_api.models import DockerContainerStats
 
+from custom_components.unraid.const import (
+    WS_INITIAL_RETRY_DELAY,
+    WS_RETRY_BACKOFF_FACTOR,
+)
 from custom_components.unraid.websocket import (
     ContainerStatsSnapshot,
     UnraidWebSocketManager,
@@ -888,3 +893,80 @@ class TestSubscriptionEdgeCases:
             await manager._handle_container_stats()
 
         assert list(manager.container_stats.stats) == ["live-1", "live-2", "live-3"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("sub_name", "client_method", "handler_name"),
+        [
+            (
+                "notification_added",
+                "subscribe_notification_added",
+                "_handle_notification_added",
+            ),
+            (
+                "container_stats",
+                "subscribe_container_stats",
+                "_handle_container_stats",
+            ),
+            (
+                "ups_updates",
+                "subscribe_ups_updates",
+                "_handle_ups_updates",
+            ),
+            (
+                "array_updates",
+                "subscribe_array_updates",
+                "_handle_array_updates",
+            ),
+        ],
+    )
+    async def test_subscription_connection_error_logs_debug_and_backs_off(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        sub_name: str,
+        client_method: str,
+        handler_name: str,
+    ) -> None:
+        """UnraidConnectionError logs at DEBUG with backoff and no ERROR (#520)."""
+        attempts = 0
+
+        async def flaky_subscription() -> Any:
+            nonlocal attempts
+            attempts += 1
+            if attempts <= 2:
+                raise UnraidConnectionError(
+                    "WebSocket connection lost during subscription: "
+                    "Cannot write to closing transport"
+                )
+            manager._running = False
+            if False:
+                yield  # pragma: no cover
+
+        api = AsyncMock()
+        setattr(api, client_method, flaky_subscription)
+        manager = _make_manager(api_client=api)
+        manager._running = True
+
+        with (
+            caplog.at_level(logging.DEBUG, logger="custom_components.unraid.websocket"),
+            patch(
+                "custom_components.unraid.websocket.asyncio.sleep", new=AsyncMock()
+            ) as mock_sleep,
+        ):
+            await manager._run_subscription(sub_name, getattr(manager, handler_name))
+
+        assert attempts == 3
+        assert [call.args[0] for call in mock_sleep.await_args_list] == [
+            WS_INITIAL_RETRY_DELAY,
+            WS_INITIAL_RETRY_DELAY * WS_RETRY_BACKOFF_FACTOR,
+        ]
+        debug_messages = [
+            rec.message for rec in caplog.records if rec.levelno == logging.DEBUG
+        ]
+        assert any(
+            f"WebSocket {sub_name} disconnected for TestServer" in msg
+            and "Cannot write to closing transport" in msg
+            for msg in debug_messages
+        )
+        assert not [rec for rec in caplog.records if rec.levelno >= logging.WARNING]
+        assert not [rec for rec in caplog.records if rec.exc_info is not None]
