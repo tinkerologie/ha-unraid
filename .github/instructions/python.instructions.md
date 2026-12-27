@@ -65,4 +65,4 @@ except Exception as err:
 - Schemas: `import probatio as vol` (HA 2026.9+ validation engine). Do not use `import voluptuous`.
 - Flow step return types: `ConfigFlowResult` (config/options flows), `RepairsFlowResult` (repairs). Do not use the untyped `FlowResult`.
 - Runtime is Python 3.14.2+ (`requires-python`, ruff `target-version = "py314"`)
-- Check `AGENTS.md` → "Home Assistant API Currency (2026.10+)" before using registry, device-info, config-flow or unit APIs
+- Check `docs/agents/ha-api-currency.md` before using registry, device-info, config-flow, or unit APIs

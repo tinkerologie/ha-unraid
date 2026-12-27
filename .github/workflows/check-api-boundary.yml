@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - custom_components/unraid/**/*.py
+      - tests/**/*.py
       - script/check_api_boundary.py
   pull_request:
     paths:
       - custom_components/unraid/**/*.py
+      - tests/**/*.py
       - script/check_api_boundary.py
 
 permissions:

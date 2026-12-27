@@ -47,11 +47,18 @@ repos:
         entry: python3 script/check_api_boundary.py
         language: system
         pass_filenames: false
-        files: ^custom_components/unraid/.*\.py$
+        files: ^(custom_components/unraid|tests)/.*\.py$
+
+      - id: check-changelog-ste
+        name: "CHANGELOG [Unreleased] — ASD-STE100 prose check"
+        entry: python3 script/check_changelog_ste.py
+        language: system
+        pass_filenames: false
+        files: ^CHANGELOG\.md$
 
       - id: pip-audit
         name: pip-audit (dependency vulnerability scan)
         language: system
-        entry: bash -c 'export PATH="$PWD/.local/ha-venv/bin:$HOME/.local/ha-venv/bin:$PATH" && REQ_FILE=$(mktemp) && trap "rm -f \"$REQ_FILE\"" EXIT && uv export --all-extras --no-hashes --frozen > "$REQ_FILE" && pip-audit --disable-pip --no-deps -r "$REQ_FILE"'
+        entry: ./script/pip-audit
         files: ^uv\.lock$
         pass_filenames: false

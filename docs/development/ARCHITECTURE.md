@@ -30,7 +30,7 @@ custom_components/unraid/
 
 ### API Client
 
-**Library:** `unraid-api>=1.16.0` (PyPI)
+**Library:** `unraid-api` (PyPI). See `custom_components/unraid/manifest.json` and `pyproject.toml` for the minimum version.
 
 The integration uses the `unraid-api` library which provides:
 

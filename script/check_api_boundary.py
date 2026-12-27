@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """
-Enforce the unraid-api boundary.
+Enforce the unraid-api boundary across integration and test modules.
 
-Scans custom_components/unraid/ for patterns that indicate direct network I/O
-to the Unraid server, bypassing the unraid-api library (UnraidClient).
-
-Any AI agent (Claude Code, Codex, Copilot, Gemini, etc.) that introduces code
-matching these patterns is violating the project's core architectural rule.
-If the needed functionality is not available in unraid-api, open an issue at
-https://github.com/tinkerologie/unraid-api — do NOT add a workaround here.
+1. Scans custom_components/unraid/ for patterns that indicate direct network I/O
+   to the Unraid server, bypassing the unraid-api library (UnraidClient).
+2. Scans tests/ to keep tests mocking at the public UnraidClient method boundary
+   rather than importing aiohttp or mutating UnraidClient private transport state
+   (tests/test_config_flow.py is exempted for aiohttp exception mapping tests).
 
 Exit 0 = clean, Exit 1 = violations found.
 """
@@ -21,6 +19,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "custom_components" / "unraid"
+TESTS_TARGET = ROOT / "tests"
+
+# Test files that legitimately import aiohttp exception classes to verify
+# config-flow SSL/HTTP error handling.
+TEST_AIOHTTP_EXEMPT: frozenset[str] = frozenset({"test_config_flow.py"})
 
 # Each entry is (regex_pattern, violation_description).
 # Patterns are matched against individual source lines (stripped).
@@ -64,22 +67,63 @@ BANNED: list[tuple[str, str]] = [
     ),
 ]
 
+TEST_AIOHTTP_BANNED: list[tuple[str, str]] = [
+    (
+        r"\bimport aiohttp\b",
+        "test imports 'aiohttp' — mock UnraidClient methods instead",
+    ),
+    (
+        r"\bfrom aiohttp\b",
+        "test imports from 'aiohttp' — mock UnraidClient methods instead",
+    ),
+]
+
+TEST_INTERNAL_BANNED: list[tuple[str, str]] = [
+    (
+        r"\._resolved_url\b",
+        "test accesses UnraidClient._resolved_url — mock public UnraidClient methods",
+    ),
+    (
+        r"\._capabilities\b",
+        "test accesses UnraidClient._capabilities — mock public UnraidClient methods",
+    ),
+]
+
 _COMPILED = [(re.compile(pat), desc) for pat, desc in BANNED]
+_TEST_AIOHTTP_COMPILED = [(re.compile(pat), desc) for pat, desc in TEST_AIOHTTP_BANNED]
+_TEST_INTERNAL_COMPILED = [
+    (re.compile(pat), desc) for pat, desc in TEST_INTERNAL_BANNED
+]
 
 
-def check_file(path: Path) -> list[tuple[int, str, str]]:
-    """Return list of (line_no, line_text, violation_desc) for a file."""
+def _scan_lines(
+    path: Path, rules: list[tuple[re.Pattern[str], str]]
+) -> list[tuple[int, str, str]]:
+    """Scan non-comment lines in path against compiled regex rules."""
     violations: list[tuple[int, str, str]] = []
     text = path.read_text(encoding="utf-8")
     for lineno, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        for pattern, desc in _COMPILED:
+        for pattern, desc in rules:
             if pattern.search(line):
                 violations.append((lineno, line.rstrip(), desc))
                 break  # one report per line
     return violations
+
+
+def check_file(path: Path) -> list[tuple[int, str, str]]:
+    """Return list of (line_no, line_text, violation_desc) for an integration file."""
+    return _scan_lines(path, _COMPILED)
+
+
+def check_test_file(path: Path) -> list[tuple[int, str, str]]:
+    """Return list of (line_no, line_text, violation_desc) for a test file."""
+    rules = list(_TEST_INTERNAL_COMPILED)
+    if path.name not in TEST_AIOHTTP_EXEMPT:
+        rules = list(_TEST_AIOHTTP_COMPILED) + rules
+    return _scan_lines(path, rules)
 
 
 def main() -> int:
@@ -94,19 +138,31 @@ def main() -> int:
         for lineno, line, desc in check_file(path):
             all_violations.append((path, lineno, line, desc))
 
+    test_files: list[Path] = []
+    if TESTS_TARGET.is_dir():
+        test_files = sorted(
+            p
+            for p in TESTS_TARGET.rglob("*.py")
+            if p.name != "test_check_api_boundary.py"
+        )
+        for path in test_files:
+            for lineno, line, desc in check_test_file(path):
+                all_violations.append((path, lineno, line, desc))
+
     if not all_violations:
         print(
-            f"✓ API boundary check passed — scanned {len(py_files)} file(s), "
-            "no direct network I/O found."
+            f"✓ API boundary check passed — scanned {len(py_files)} integration "
+            f"file(s) and {len(test_files)} test file(s)."
         )
         return 0
 
     print(
         "✗ API boundary violations detected!\n"
         "  All communication with the Unraid server MUST go through UnraidClient\n"
-        "  (unraid-api library). If the needed feature is missing from unraid-api,\n"
-        "  open an issue at https://github.com/tinkerologie/unraid-api — do NOT\n"
-        "  add a workaround in this repository.\n",
+        "  (unraid-api library), and tests MUST mock at the UnraidClient method\n"
+        "  boundary. If functionality is missing from unraid-api, open an issue\n"
+        "  at https://github.com/tinkerologie/unraid-api — do NOT add a\n"
+        "  workaround here.\n",
         file=sys.stderr,
     )
     for path, lineno, line, desc in all_violations:

@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# script/pip-audit: Scan locked dependencies for known vulnerabilities.
+#
+# Upstream Home Assistant pins occasionally carry advisories with no upstream
+# fix version yet. List only verified upstream-unfixed advisories below with
+# their pinned package and remove each entry once a fixed release ships.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$REPO_ROOT"
+
+export PATH="$REPO_ROOT/.local/ha-venv/bin:$HOME/.local/ha-venv/bin:$PATH"
+
+IGNORE_VULNS=(
+    # orjson==3.13.0 (pinned by homeassistant==2026.12.3; no upstream fix version)
+    --ignore-vuln PYSEC-2026-4403
+    --ignore-vuln PYSEC-2026-4404
+    --ignore-vuln PYSEC-2026-4405
+    --ignore-vuln PYSEC-2026-4406
+    # pillow==13.0.0 (pinned by homeassistant==2026.12.3; no upstream fix version)
+    --ignore-vuln CVE-2026-137940
+)
+
+REQ_FILE=$(mktemp)
+trap 'rm -f "$REQ_FILE"' EXIT
+
+uv export --all-extras --no-hashes --frozen > "$REQ_FILE"
+pip-audit --disable-pip --no-deps "${IGNORE_VULNS[@]}" -r "$REQ_FILE"

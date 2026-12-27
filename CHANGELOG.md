@@ -30,7 +30,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - Discover `vm_pause` and `vm_resume` button entities across both Home Assistant generated and legacy entity IDs. Detect paused virtual machines from `virtual_machine_status` and switch state attributes.
   - Show a **Pause** button on running virtual machines with a native Home Assistant confirmation dialog. Show a single-tap **Resume** button on paused virtual machines. Hide both controls when their entities do not exist, in **Read-only mode**, or for **Protected workloads**.
   - Support `grid`, `list`, and `compact` values for `view_mode` through a live toolbar switcher and the visual `ha-form` editor.
-  - Show a labeled search box when more than four virtual machines exist. Filter display names and raw names together with status tabs, and announce visible counts for screen readers.
+  - Show a labeled search box when more than four virtual machines exist. Filter display names and original names together with status tabs, and announce visible counts for screen readers.
   - Support live and persistent sorting by **Default** (status, then name) and **Name (A–Z)** through `default_sort` on the standalone Virtual Machines card and its visual editor.
 - Add disk role grouping and disk sorting to the Storage Array & Disks dashboard card ([#516](https://github.com/tinkerologie/ha-unraid/issues/516)):
   - The Storage card groups disks under **Parity**, **Array Disks**, **Pools / Cache**, and **Flash (Boot)** headings in fixed order. It hides sections that have zero disks.
@@ -47,6 +47,13 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ### Changed
 
+- Tighten developer tooling, CI workflows, and agent documentation:
+  - Move Home Assistant API currency, architecture, and testing references from `AGENTS.md` into `docs/agents/ha-api-currency.md` and `docs/agents/architecture-and-patterns.md`.
+  - Remove stale version caches from `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`.
+  - Remove `ready_for_review` from `.github/workflows/ci.yml` so that promoting a draft pull request does not run CI again on the same commit. Leave `.github/workflows/validate.yml` unchanged.
+  - Extend `script/check_api_boundary.py` to enforce `UnraidClient` method mocking in `tests/`.
+  - Add `script/check_changelog_ste.py` for `CHANGELOG.md` `## [Unreleased]` prose checks.
+  - Add `script/pip-audit` with documented ignores for upstream-unfixed Home Assistant dependency pins.
 - Isolate horizontal scrolling on overflowing `.tab-strip` headers in `UnraidDashboardCard`, `UnraidDockerCard`, and `UnraidVmCard` ([#508](https://github.com/tinkerologie/ha-unraid/issues/508)). This prevents dashboard swipe-navigation plugins from hijacking tab-strip scrolls. Each strip adds `.ha-scrollbar`, `overscroll-behavior-x: contain`, and `flex: none` on tabs, and stops bubble-phase touch propagation only while overflowing.
 - Prepare the integration for Home Assistant 2027.1 and later ([#505](https://github.com/tinkerologie/ha-unraid/issues/505), [#501](https://github.com/tinkerologie/ha-unraid/issues/501)):
   - Set the minimum Home Assistant version to `2026.12.0` in `hacs.json` and `pyproject.toml`, and update the test baseline to Home Assistant `2026.12.3` with `pytest-homeassistant==2026.12.3`.
