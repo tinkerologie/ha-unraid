@@ -88,6 +88,6 @@ data = await client.get_system_info()
 
 ## Dependency Management
 
-- Current runtime dependency: `unraid-api>=1.15.1`.
+- See `custom_components/unraid/manifest.json` and `pyproject.toml` for the current minimum `unraid-api` requirement.
 - Dependency upgrades require review first.
 - If upgraded, sync `manifest.json`, docs, and agent instructions in the same PR.

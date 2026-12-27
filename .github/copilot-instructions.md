@@ -22,7 +22,7 @@ Bypass `unraid-api`".
 - **Class prefix**: `Unraid`
 - **Code path**: `custom_components/unraid/`
 - **Test path**: `tests/`
-- **Python**: 3.14.2+ | **HA**: 2026.9.0+ (target 2026.10 developer practice) | **Dep**: `unraid-api>=1.15.1`
+- **Python / HA / Dependencies**: See `custom_components/unraid/manifest.json` and `pyproject.toml` for current minimums and requirements.
 - **Platforms**: `sensor`, `binary_sensor`, `switch`, `button`, `event`, `update`
 - **iot_class**: `local_polling`
 
@@ -64,7 +64,7 @@ Access through `entry.runtime_data` (typed as `UnraidRuntimeData`: api client, t
 - Icons through `icons.json` keyed by translation key
 - Unique IDs: `{server_uuid}_{resource_id}` where `server_uuid` is `entry.runtime_data.server_info["uuid"]` (set once in `__init__.py`). For a placeholder SMBIOS UUID, the resolved identity includes the hostname. Do not derive it from `ServerInfo.uuid`.
 - Handle `None` coordinator data gracefully
-- Do not use deprecated HA core APIs (`dr.async_get_device`, `DeviceEntry.config_entries`, `add_/remove_config_entry_id`, `merge_identifiers`, `via_device`, `async_forward_entry_setup`, `OptionsFlowWithConfigEntry`, `PERCENTAGE` as a unit, ...). The full table is in `AGENTS.md` → "Home Assistant API Currency (2026.10+)".
+- Do not use deprecated HA Core APIs (`dr.async_get_device`, `DeviceEntry.config_entries`, `add_/remove_config_entry_id`, `merge_identifiers`, `via_device`, `async_forward_entry_setup`, `OptionsFlowWithConfigEntry`, `PERCENTAGE` as a unit, and related legacy APIs). See `docs/agents/ha-api-currency.md` for the full table.
 
 ## Path-Specific Instruction Files
 

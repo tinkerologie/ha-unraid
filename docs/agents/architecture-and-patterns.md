@@ -16,9 +16,9 @@ Entities ──▶ Coordinator ──▶ UnraidClient (unraid-api) ──▶ Unr
 
 ### Triple Coordinator Pattern
 
-Three `DataUpdateCoordinator` subclasses poll at fixed intervals (as specified
-by HA Core guidelines; call `homeassistant.update_entity` for an on-demand
-refresh):
+Three `DataUpdateCoordinator` subclasses poll at fixed intervals, as required by
+Home Assistant Core guidelines. Call `homeassistant.update_entity` for an
+on-demand refresh.
 
 | Coordinator                | Interval | Data                                                                     |
 | -------------------------- | -------- | ------------------------------------------------------------------------ |
@@ -77,14 +77,14 @@ Each coordinator returns a typed dataclass:
 
 ### General
 
-- Line length: 88 characters (ruff formatter); ruff rules `E`, `W`, `F`, `I`,
-  `C`, `B`, `UP`; target Python 3.14 (`pyproject.toml`).
+- Line length is 88 characters (ruff formatter). Ruff runs rules `E`, `W`, `F`,
+  `I`, `C`, `B`, and `UP` for Python 3.14 (`pyproject.toml`).
 - Include `from __future__ import annotations` in each Python module.
 - Type-hint all public functions and guard import-only types with `TYPE_CHECKING`.
 - Logging: `_LOGGER = logging.getLogger(__name__)` — `.debug()` for data updates,
   `.info()` for lifecycle, `.warning()` for user-visible issues, `.error()` for
   failures.
-- Define constants in `const.py` with `Final` annotations; prefer f-strings.
+- Define constants in `const.py` with `Final` annotations. Prefer f-strings.
 
 ### Entity Pattern
 
@@ -93,11 +93,11 @@ availability) → `UnraidEntity` (`EntityDescription` support). Platform MRO:
 `PlatformEntity, UnraidBaseEntity` (for example, `SensorEntity, UnraidBaseEntity`).
 
 - `_attr_has_entity_name = True` (set on `UnraidBaseEntity`).
-- `_attr_translation_key = "..."` for translated names through `strings.json`;
-  match icon patterns in `icons.json`.
+- Set `_attr_translation_key = "..."` for translated names through `strings.json`.
+  Match icon patterns in `icons.json`.
 - Unique ID format: `{server_uuid}_{resource_id}` using `server_info["uuid"]`.
-- Typed coordinator data access (`data: UnraidSystemData | None = self.coordinator.data`);
-  handle `None` gracefully.
+- Use typed coordinator data access (`data: UnraidSystemData | None = self.coordinator.data`).
+  Handle `None` gracefully.
 - Use `@property` for `native_value`, `is_on`, and `extra_state_attributes`.
 - Per-resource entities (disks, containers, VMs) store `_disk_id` / `_container_id`
   and implement a `_get_disk()` / `_get_container()` helper.
@@ -116,8 +116,9 @@ availability) → `UnraidEntity` (`EntityDescription` support). Platform MRO:
 
 - Steps: `user` → `reauth_confirm` → `reconfigure`.
 - SSL auto-detection: try HTTPS first, fall back to HTTP on `UnraidSSLError`.
-- Compare API version from `get_server_info()` against `MIN_API_VERSION`
-  (requires GraphQL API `v4.31.1+`; no Unraid OS version requirement).
+- Compare the API version from `get_server_info()` against `MIN_API_VERSION`.
+  The integration requires GraphQL API `v4.31.1+` and has no Unraid OS version
+  requirement.
 - Options flow: `OptionsFlowWithReload` for monitoring and UPS settings.
 - Derive config entry unique ID from `api_client.get_server_info()` UUID, using
   `{uuid}_{hostname}` for placeholder SMBIOS UUIDs, or host if UUID is absent.
@@ -131,8 +132,8 @@ availability) → `UnraidEntity` (`EntityDescription` support). Platform MRO:
 - Use HA translation keys for user-facing errors (`translation_domain=DOMAIN`,
   `translation_key="..."`, `translation_placeholders={...}`).
 - Wrap API errors in `HomeAssistantError` for entity actions (switches, buttons).
-- Raise `ConfigEntryAuthFailed` for a rejected API key (HA starts reauth and
-  creates the repair issue; do not create a second issue).
+- Raise `ConfigEntryAuthFailed` for a rejected API key. Home Assistant starts
+  reauthentication and creates the repair issue, so do not create a second issue.
 - Create repair issues only for user-actionable problems that HA does not report,
   and clear them when resolved.
 - All API data arrives as Pydantic v2 models from `unraid-api` (`extra="ignore"`).
@@ -151,7 +152,7 @@ uv pip install -e ".[dev]"
 The `test` extra pins Home Assistant separately from the runtime minimum. To
 update the test baseline, update the HA test pin and `pytest-homeassistant`
 together, run `uv lock`, and run all tests. `script/setup/bootstrap` removes
-the retired plugin; do not install both plugins in the same environment.
+the retired plugin. Do not install both plugins in the same environment.
 Bootstrap, upgrade, develop, and automatic test setup refuse to downgrade a
 newer installed HA to the test pin (use a separate venv in that case).
 
@@ -159,17 +160,17 @@ newer installed HA to the test pin (use a separate venv in that case).
 
 - Use `pytest-homeassistant` (`pytest_homeassistant.common`) and `pytest-asyncio`
   (`asyncio_mode = "auto"`).
-- Mock `UnraidClient` methods, not HTTP or `aiohttp` transport calls (enforced by
-  `script/check_api_boundary.py`; only `tests/test_config_flow.py` tests
-  `aiohttp` exceptions).
+- Mock `UnraidClient` methods, not HTTP or `aiohttp` transport calls.
+  `script/check_api_boundary.py` enforces this boundary. Only
+  `tests/test_config_flow.py` tests `aiohttp` exceptions.
 - Test both happy paths and error scenarios (auth failure, connection loss,
   missing optional data).
 - Test registry behavior against real `hass` registries (`er.async_get(hass)`,
   `dr.async_get(hass)`) with `MockConfigEntry.add_to_hass(hass)`. Do not mock
   the registries.
 - Use `hass.config_entries.async_setup(entry.entry_id)` in full integration
-  tests; patch `async_register_frontend` and `UnraidWebSocketManager`.
-- Deprecated Core APIs raise `RuntimeError` in tests; fix the integration code
+  tests. Patch `async_register_frontend` and `UnraidWebSocketManager`.
+- Deprecated Core APIs raise `RuntimeError` in tests. Fix the integration code
   if any deprecation check fires (see `docs/agents/ha-api-currency.md`).
 
 ### Running Tests
@@ -209,7 +210,7 @@ logger:
 Diagnostics: Settings > Devices & Services > Unraid > (...) > Download diagnostics.
 
 The integration targets **Platinum** on the
-[HA Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
-(`custom_components/unraid/quality_scale.yaml`; Silver `test-coverage` is >=95%
-per module). Check `quality_scale.yaml` manually since Hassfest checks it for
-Core integrations only.
+[HA Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/).
+Track each rule in `custom_components/unraid/quality_scale.yaml`. Silver
+`test-coverage` is >=95% per module. Check `quality_scale.yaml` manually since
+Hassfest checks it for Core integrations only.

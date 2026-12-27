@@ -86,7 +86,7 @@ warning or `Detected that custom integration 'unraid'` log report before opening
 ```
 
 Scripts activate `.local/ha-venv`. CI installs with `uv pip install . ".[dev]"`
-on Python 3.14.2; `uv.lock` is for local reproducibility. After a new `unraid-api`
+on Python 3.14.2. `uv.lock` is for local reproducibility. After a new `unraid-api`
 release on PyPI, clear the cache before locking:
 
 ```bash
@@ -101,7 +101,7 @@ uv cache clean unraid-api && uv lock --upgrade-package unraid-api
 - Extend `UnraidBaseEntity` / `UnraidEntity`, set `_attr_translation_key`, and update `strings.json` and `icons.json` for new entities.
 - Key registries on `entry.runtime_data.server_info["uuid"]`, never on `ServerInfo.uuid` directly.
 - Access runtime state through `entry.runtime_data` and pass `config_entry=entry` to coordinators.
-- Mock `UnraidClient` methods in tests (never HTTP/`aiohttp` transport internals; enforced by `script/check_api_boundary.py`).
+- Mock `UnraidClient` methods in tests instead of HTTP or `aiohttp` transport internals (enforced by `script/check_api_boundary.py`).
 - Run `./script/check` and `./script/test` before committing.
 
 ### Ask First
@@ -113,7 +113,7 @@ uv cache clean unraid-api && uv lock --upgrade-package unraid-api
 
 ### Never Do
 
-- **Bypass `unraid-api`** (no direct GraphQL/HTTP/WebSocket/SSH/raw-socket I/O; CI `check-api-boundary.yml` blocks it).
+- **Bypass `unraid-api`** (no direct GraphQL, HTTP, WebSocket, SSH, or socket I/O). CI `check-api-boundary.yml` blocks direct server I/O automatically.
 - Make polling intervals user-configurable (HA Core policy).
 - Skip `from __future__ import annotations`, use bare `except:`, or commit secrets/credentials.
 - Hardcode entity names, auto-update non-`en.json` translations, or import `homeassistant.core` at runtime in entity modules when `TYPE_CHECKING` suffices.

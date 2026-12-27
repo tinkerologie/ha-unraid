@@ -20,12 +20,13 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
 _MARKDOWN_LINK_URL_RE = re.compile(r"\]\([^)]*\)")
 
+# Matches common English contractions while leaving possessives
+# (such as "Home Assistant's" or "Unraid's") untouched.
 _CONTRACTION_RE = re.compile(
-    r"\b("
-    r"don't|won't|can't|isn't|aren't|wasn't|weren't|"
-    r"doesn't|didn't|haven't|hasn't|hadn't|"
-    r"wouldn't|couldn't|shouldn't|"
-    r"it's|that's|there's|we're|you're|they're"
+    r"\b(?:"
+    r"[A-Za-z]+n't|"
+    r"[A-Za-z]+'(?:ll|ve|re|d|m)|"
+    r"(?:it|that|there|here|what|who|where|when|how|he|she|let)'s"
     r")\b",
     re.IGNORECASE,
 )
@@ -56,18 +57,19 @@ def check_unreleased(text: str) -> list[tuple[int, str, str]]:
 
     for lineno, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
-        if stripped.startswith("## [Unreleased]"):
-            in_unreleased = True
-            continue
-        if in_unreleased and stripped.startswith("## ["):
-            break
         if not in_unreleased:
+            if stripped.startswith("## [Unreleased]"):
+                in_unreleased = True
             continue
 
         if stripped.startswith("```"):
             in_fence = not in_fence
             continue
-        if in_fence or not stripped or stripped.startswith("#"):
+        if in_fence:
+            continue
+        if stripped.startswith("## ["):
+            break
+        if not stripped or stripped.startswith("#"):
             continue
 
         prose = _strip_code_and_urls(line)

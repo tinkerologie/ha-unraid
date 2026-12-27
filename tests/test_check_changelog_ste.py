@@ -26,28 +26,46 @@ def test_unreleased_detects_contractions_semicolons_and_raw() -> None:
         "# Changelog\n\n"
         "## [Unreleased]\n\n"
         "### Fixed\n\n"
-        "- The integration doesn't log a raw traceback; it reconnects.\n\n"
+        "- The integration doesn't log a raw traceback; it reconnects.\n"
+        "- We'll also update docs, let's check what would've failed.\n\n"
         "## [2026.12.5] - 2026-12-19\n\n"
         "- Published entry with don't; raw is preserved as historical.\n"
     )
 
     violations = mod.check_unreleased(changelog)
 
-    assert len(violations) == 3
-    assert all(lineno == 7 for lineno, _, _ in violations)
+    assert [lineno for lineno, _, _ in violations] == [7, 7, 7, 8]
 
 
-def test_unreleased_ignores_code_spans_links_and_fences() -> None:
-    """Code spans, link targets, and fenced blocks are exempt from prose checks."""
+def test_unreleased_allows_possessives_and_ignores_code_and_fences() -> None:
+    """Possessives, code spans, link targets, and fenced blocks pass."""
     mod = _load_module()
     changelog = (
         "## [Unreleased]\n\n"
         "### Changed\n\n"
-        "- Preserve `raw_data; don't` identifiers and "
-        "[docs](https://example.test/raw;don't).\n\n"
+        "- Use Home Assistant's helper and Unraid's API for `raw_data; don't`.\n"
+        "- Link [docs](https://example.test/raw;don't).\n\n"
         "```text\n"
         "raw; don't\n"
         "```\n"
     )
 
     assert mod.check_unreleased(changelog) == []
+
+
+def test_fenced_heading_example_does_not_end_unreleased_scan() -> None:
+    """A fenced example containing ## [x.y.z] does not stop checking later lines."""
+    mod = _load_module()
+    changelog = (
+        "## [Unreleased]\n\n"
+        "```markdown\n"
+        "## [2026.12.6]\n"
+        "```\n\n"
+        "- We'll catch violations after the fenced example.\n\n"
+        "## [2026.12.5] - 2026-12-19\n\n"
+        "- Historical entry doesn't fail.\n"
+    )
+
+    violations = mod.check_unreleased(changelog)
+
+    assert [lineno for lineno, _, _ in violations] == [7]
