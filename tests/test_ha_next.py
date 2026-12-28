@@ -117,7 +117,7 @@ def test_resolve_pypi_uses_plugin_from_selected_tag(
         "hassfest_ref": "2026.11.0",
         "ha_version": "2026.11.0",
         "plugin_requirement": (
-            f"pytest-homeassistant @ git+{ha_next.CORE_REPO}@{COMMIT}"
+            f"pytest-homeassistant[bluetooth] @ git+{ha_next.CORE_REPO}@{COMMIT}"
             "#subdirectory=packages/pytest-homeassistant"
         ),
         "plugin_ref": COMMIT[:12],
@@ -162,7 +162,7 @@ def test_resolve_dev_pins_core_and_plugin(
         "hassfest_ref": COMMIT,
         "ha_version": f"dev@{COMMIT[:12]}",
         "plugin_requirement": (
-            f"pytest-homeassistant @ git+{ha_next.CORE_REPO}@{COMMIT}"
+            f"pytest-homeassistant[bluetooth] @ git+{ha_next.CORE_REPO}@{COMMIT}"
             "#subdirectory=packages/pytest-homeassistant"
         ),
         "plugin_ref": COMMIT[:12],
@@ -184,9 +184,81 @@ def test_channel_override_matches_project_plugin(
         if item.startswith("pytest-home")
     )
     assert canonicalize_name(override.name) == canonicalize_name(plugin.name)
+    assert override.extras == plugin.extras
     assert override.url is not None
     fragment = parse_qs(urlsplit(override.url).fragment)
     assert fragment["subdirectory"] == ["packages/pytest-homeassistant"]
+
+
+@pytest.mark.parametrize(
+    ("extras", "expected_prefix"),
+    [
+        ((), "pytest-homeassistant @ "),
+        (["bluetooth"], "pytest-homeassistant[bluetooth] @ "),
+        (
+            ["infrared", "bluetooth", "bluetooth"],
+            "pytest-homeassistant[bluetooth,infrared] @ ",
+        ),
+    ],
+)
+def test_plugin_requirement_formats_extras(
+    extras: list[str] | tuple[str, ...], expected_prefix: str
+) -> None:
+    req = ha_next.plugin_requirement(COMMIT, extras)
+    assert req == (
+        f"{expected_prefix}git+{ha_next.CORE_REPO}@{COMMIT}"
+        "#subdirectory=packages/pytest-homeassistant"
+    )
+
+
+@pytest.mark.parametrize(
+    ("test_deps", "expected_extras"),
+    [
+        (["pytest-homeassistant[bluetooth]==2026.12.3"], ("bluetooth",)),
+        (
+            ["pytest-homeassistant[infrared,bluetooth]==2026.12.3"],
+            ("bluetooth", "infrared"),
+        ),
+        (["pytest-homeassistant==2026.12.3"], ()),
+        (["pytest-cov>=7.0.0"], ()),
+    ],
+)
+def test_project_plugin_extras_reads_pyproject(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    test_deps: list[str],
+    expected_extras: tuple[str, ...],
+) -> None:
+    pyproject = tmp_path / "pyproject.toml"
+    deps_toml = ", ".join(f'"{dep}"' for dep in test_deps)
+    pyproject.write_text(
+        f"[project.optional-dependencies]\ntest = [{deps_toml}]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ha_next, "PYPROJECT", pyproject)
+    assert ha_next.project_plugin_extras() == expected_extras
+
+
+def test_resolve_omits_brackets_when_project_plugin_has_no_extras(
+    pypi: dict[str, Any],
+    ls_remote: list[list[str]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        '[project.optional-dependencies]\ntest = ["pytest-homeassistant==2026.12.3"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ha_next, "PYPROJECT", pyproject)
+    assert ha_next.resolve("pypi", "3.14.2")["plugin_requirement"] == (
+        f"pytest-homeassistant @ git+{ha_next.CORE_REPO}@{COMMIT}"
+        "#subdirectory=packages/pytest-homeassistant"
+    )
+    assert ha_next.resolve("dev", "3.14.2")["plugin_requirement"] == (
+        f"pytest-homeassistant @ git+{ha_next.CORE_REPO}@{COMMIT}"
+        "#subdirectory=packages/pytest-homeassistant"
+    )
 
 
 @pytest.mark.parametrize(
@@ -243,8 +315,8 @@ def test_main_writes_github_output(
     assert written.startswith("existing=1\nha_requirement=homeassistant @ ")
     assert f"hassfest_ref={COMMIT}\n" in written
     assert (
-        f"plugin_requirement=pytest-homeassistant @ git+{ha_next.CORE_REPO}@{COMMIT}"
-        in written
+        "plugin_requirement=pytest-homeassistant[bluetooth] @ "
+        f"git+{ha_next.CORE_REPO}@{COMMIT}" in written
     )
     assert f"plugin_ref={COMMIT[:12]}\n" in written
     assert "ha_version=dev" in capsys.readouterr().out

@@ -38,10 +38,11 @@ import pkgutil
 import re
 import subprocess
 import sys
+import tomllib
 import traceback
 import urllib.request
 import warnings
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,8 @@ DEPRECATION_REPORT_PATTERNS = (
 
 PYPI_JSON = "https://pypi.org/pypi/{project}/json"
 HA_PROJECT = "homeassistant"
+PLUGIN_PROJECT = "pytest-homeassistant"
+PYPROJECT = ROOT / "pyproject.toml"
 CORE_REPO = "https://github.com/home-assistant/core"
 DEV_ARCHIVE = CORE_REPO + "/archive/{commit}.tar.gz"
 DEFAULT_PYTHON = "3.14.2"
@@ -215,16 +218,36 @@ def core_commit(ref: str) -> str:
     return commit
 
 
-def plugin_requirement(commit: str) -> str:
+def project_plugin_extras() -> tuple[str, ...]:
+    """Return sorted extras declared on the project's test plugin requirement."""
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    test_deps = (
+        project.get("project", {}).get("optional-dependencies", {}).get("test", [])
+    )
+    target = canonicalize_name(PLUGIN_PROJECT)
+    for item in test_deps:
+        requirement = Requirement(item)
+        if canonicalize_name(requirement.name) == target:
+            return tuple(sorted(requirement.extras))
+    return ()
+
+
+def plugin_requirement(commit: str, extras: Iterable[str] = ()) -> str:
     """Build an immutable official test plugin requirement for a Core commit."""
+    normalized = sorted({extra for extra in extras if extra})
+    extra_spec = f"[{','.join(normalized)}]" if normalized else ""
     return (
-        f"pytest-homeassistant @ git+{CORE_REPO}@{commit}"
+        f"{PLUGIN_PROJECT}{extra_spec} @ git+{CORE_REPO}@{commit}"
         "#subdirectory=packages/pytest-homeassistant"
     )
 
 
 def resolve(channel: str, python: str) -> dict[str, str]:
     """Return the install requirement and versions for one channel."""
+    extras = project_plugin_extras()
     if channel == "dev":
         # Pin one commit, so the install and Hassfest test the same Core.
         commit = core_commit("dev")
@@ -232,7 +255,7 @@ def resolve(channel: str, python: str) -> dict[str, str]:
             "ha_requirement": f"{HA_PROJECT} @ {DEV_ARCHIVE.format(commit=commit)}",
             "hassfest_ref": commit,
             "ha_version": f"dev@{commit[:12]}",
-            "plugin_requirement": plugin_requirement(commit),
+            "plugin_requirement": plugin_requirement(commit, extras),
             "plugin_ref": commit[:12],
             "note": "",
         }
@@ -249,7 +272,7 @@ def resolve(channel: str, python: str) -> dict[str, str]:
         "ha_requirement": f"{HA_PROJECT}=={version}",
         "hassfest_ref": version,
         "ha_version": version,
-        "plugin_requirement": plugin_requirement(commit),
+        "plugin_requirement": plugin_requirement(commit, extras),
         "plugin_ref": commit[:12],
         "note": note,
     }
