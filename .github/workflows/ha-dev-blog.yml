@@ -38,7 +38,7 @@ jobs:
       # actions/setup-python has no 3.14.2 build for the Ubuntu 26.04 runner;
       # install it with uv, as CI does.
       - name: Set up uv
-        uses: astral-sh/setup-uv@eb0c6b3896f14ea099ae7b18aab3482002f6dfec # v10.2.0
+        uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb # v10.2.0
         with:
           version: 0.12.22
 
