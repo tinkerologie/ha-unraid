@@ -12,7 +12,7 @@ permissions: {}
 jobs:
   label:
     name: Label
-    uses: tinkerologie/.github/.github/workflows/pr-labeler.yml@4739aac8ff1f0b714c19d4a2c04d23d863cb2d0d # shared governance
+    uses: tinkerologie/.github/.github/workflows/pr-labeler.yml@408c6d34956b30383c0764a1651341c045cd48ac # shared governance
     permissions:
       contents: read # read the labeler configuration
       issues: write # add and remove labels

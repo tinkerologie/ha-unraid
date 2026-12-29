@@ -32,7 +32,7 @@ jobs:
     if: >-
       (github.event_name != 'status' || github.event.context == 'codecov/patch') &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request')
-    uses: tinkerologie/.github/.github/workflows/coverage-gate.yml@4739aac8ff1f0b714c19d4a2c04d23d863cb2d0d # shared governance
+    uses: tinkerologie/.github/.github/workflows/coverage-gate.yml@408c6d34956b30383c0764a1651341c045cd48ac # shared governance
     permissions:
       contents: read
       pull-requests: read

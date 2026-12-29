@@ -15,7 +15,7 @@ jobs:
   auto-merge:
     name: Auto-merge
     if: github.event.pull_request.user.login == 'dependabot[bot]'
-    uses: tinkerologie/.github/.github/workflows/dependabot-auto-merge.yml@4739aac8ff1f0b714c19d4a2c04d23d863cb2d0d # shared governance
+    uses: tinkerologie/.github/.github/workflows/dependabot-auto-merge.yml@408c6d34956b30383c0764a1651341c045cd48ac # shared governance
     with:
       native-auto-merge: true
     permissions:
