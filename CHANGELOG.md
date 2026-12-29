@@ -48,6 +48,8 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ### Changed
 
+- Update the frontend build toolchain to `@playwright/test` `1.66.1`, `jsdom` `31.3.0`, `typescript` `7.1.2`, and `vite` `8.4.6`, and rebuild the bundled dashboard cards.
+- Upgrade the frontend CI workflow from Node.js 22 to Node.js 26 Active LTS and require `node ^24.15.0 || >=26.0.0` in `frontend/package.json`.
 - Tighten developer tooling, CI workflows, and agent documentation:
   - Move Home Assistant API currency, architecture, and testing references from `AGENTS.md` into `docs/agents/ha-api-currency.md` and `docs/agents/architecture-and-patterns.md`.
   - Remove stale version caches from `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md`.

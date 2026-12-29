@@ -357,7 +357,7 @@ The visual editor uses Home Assistant form controls. The device picker lists onl
 
 The code editor opens if `server` contains a server name or an option has an unsupported value. This preserves the existing YAML.
 
-The frontend uses **TypeScript 7.0.2**, pinned in both its package manifest and lockfile. CI installs with `npm ci` and runs `tsc --noEmit`, unit tests, the bundle build and Chromium regression tests. The cards follow the Home Assistant [custom-card guidance](https://contributors.home-assistant.io/frontend/custom-ui/card/) and [accessibility guidance](https://contributors.home-assistant.io/design/foundations/accessibility/). The cards include fallbacks for Home Assistant 2026.9.
+The frontend uses **TypeScript 7.1.2**, pinned in both its package manifest and lockfile. CI installs with `npm ci` and runs `tsc --noEmit`, unit tests, the bundle build and Chromium regression tests. The cards follow the Home Assistant [custom-card guidance](https://contributors.home-assistant.io/frontend/custom-ui/card/) and [accessibility guidance](https://contributors.home-assistant.io/design/foundations/accessibility/). The cards include fallbacks for Home Assistant 2026.9.
 
 ### Interactive More-Info Dialogs
 
