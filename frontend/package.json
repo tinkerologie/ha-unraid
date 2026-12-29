@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Custom Lovelace dashboard cards for Unraid Home Assistant integration",
   "engines": {
-    "node": ">=24"
+    "node": "^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "vite build",
