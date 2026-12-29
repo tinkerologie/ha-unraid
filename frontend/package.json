@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Custom Lovelace dashboard cards for Unraid Home Assistant integration",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc --noEmit",
@@ -15,11 +18,11 @@
     "lit": "3.3.3"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@vitest/coverage-v8": "5.1.2",
-    "jsdom": "31.2.0",
-    "typescript": "7.0.2",
-    "vite": "8.4.2",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
     "vitest": "5.1.2"
   }
 }
